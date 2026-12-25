@@ -82,7 +82,7 @@ program: press **Help** or F1.
 - Everything stays on your PC. AHDB goes online for two things only: when it starts, it asks GitHub whether there is
   a newer version, and when you match a special event, it fetches the public lists and logs from aceshigh.events. Your films
   and names are never sent.
-- If there is a newer version, an **Update available** button opens this page. AHDB never downloads or installs anything by
+- If there is a newer version, an **Update available** button opens the download page. AHDB never downloads or installs anything by
   itself.
 - If you agree to update your maps, the film viewer downloads them from HiTech Creations.
 
