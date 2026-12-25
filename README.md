@@ -2,11 +2,11 @@
 
 # AH Film Database
 
-**Find any fight in your Aces High films, then press Play to watch it.**
+**Find any fight in your Aces High films. Watch it again, or make a film of it.**
 
 You have a folder full of films and no idea which one has that three-kill Hurricane sortie. AH Film Database (AHDB) looks
 through every film once. After that you can search them by aircraft, pilot, map, date or number of kills, and Play opens
-the film in Aces High's own film viewer, ten seconds before it happened.
+the film in Aces High's own film viewer (AHFilm), ten seconds before it happened. Sit back and watch, or start filming.
 
 ![The Films list: each film with its date, map, aircraft, and a strip of your kills and deaths](help/films.png)
 
@@ -34,6 +34,19 @@ how fast the target was crossing and how hard you were turning.
 ![My hardest shots: each kill with its difficulty, range, crossing speed and g](help/shots.png)
 
 **Anything said or done.** Landings, chat, host messages, bombs and rockets, in every film at once.
+
+## Making films
+
+The slow part of making a film is finding the shots. AHDB does that part, and AHFilm is where you make the film:
+
+1. **Find your material.** Your hardest shots, your best sorties, every kill in a Spitfire, or the night someone said
+   something funny in chat.
+2. **Press Play.** AHFilm opens that film, just before the moment.
+3. **Make your film there.** AHDB lets go of AHFilm as soon as it's playing, so it's all yours: cut the clip, set up your
+   cameras and make the video.
+
+For camera controls with sliders and a map, see the
+[Aces High film companion](https://github.com/steelington/aces-high-film-companion). It works with AHFilm too.
 
 ## Reading the kill strips
 
