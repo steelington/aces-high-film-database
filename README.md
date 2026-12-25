@@ -1,0 +1,118 @@
+<img src="assets/app_icon.png" width="150" align="right" alt="AH Film Database">
+
+# AH Film Database
+
+**Find any fight in your Aces High films, then press Play to watch it.**
+
+You have a folder full of films and no idea which one has that three-kill Hurricane sortie. AH Film Database (AHDB) looks
+through every film once. After that you can search them by aircraft, pilot, map, date or number of kills, and Play opens
+the film in Aces High's own film viewer, ten seconds before it happened.
+
+![The Films list: each film with its date, map, aircraft, and a strip of your kills and deaths](help/films.png)
+
+> **Not released yet.** AHDB needs a new version of the Aces High film viewer, which HiTech Creations is working on. The
+> download will be here when that version of the game is out.
+
+## What you can find
+
+**Your sorties.** One row for each flight, even when an evening's recording holds ten of them: what you flew, who you shot
+down and how it ended. Type another pilot's name to see theirs.
+
+![My sorties, with hurricane typed under Aircraft](help/sorties.png)
+
+**Your films.** When and where each was recorded, what you flew, and a strip that shows where the action is (see
+[below](#reading-the-kill-strips)). Find films by map, aircraft, squad or who was in them.
+
+**What happened in a film.** Your kills, deaths and landings, the fights near you, and everyone who was in it. Click a mark
+on the strip to play that moment.
+
+![One film's page, with a wide strip of kills and deaths across the top](help/film.png)
+
+**Your hardest shots.** Each of your kills gets a number for how hard the shot was: how far ahead you had to aim, the range,
+how fast the target was crossing and how hard you were turning.
+
+![My hardest shots: each kill with its difficulty, range, crossing speed and g](help/shots.png)
+
+**Anything said or done.** Landings, chat, host messages, bombs and rockets, in every film at once.
+
+## Reading the kill strips
+
+Every film has a small chart of itself, from its first second on the left to its last on the right. One look tells you
+whether it was a busy night and where to start watching.
+
+![How to read a strip: green up for a kill, taller for several close together, red down for being shot down, and an FSO film before and after matching](help/strips.png)
+
+- **Green, up:** you shot someone down. Several kills close together make one taller mark.
+- **Red, down:** you were shot down.
+- **Faint:** your kills in this film aren't known yet. It is, or may be, a special event (next section).
+
+On a film's own page the strip is bigger: rest the mouse on a mark to see who it was, and click it to play that moment.
+
+## FSO and other special events
+
+In FSO, scenarios and other special events the game hides who shot whom, so those films can't show your kills on their own.
+AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.events)**:
+
+1. On the **Films** tab, press **Match event...** beside the film.
+2. Check the dates and press **Look**. The most likely events come first: press **This one** on yours.
+3. It downloads that event's log, lines it up with your film, and fills in every kill with who shot whom.
+
+Now the film has its strip and its timeline, and your FSO kills turn up in your sorties and searches like any others. This is
+the only time AHDB itself goes online, and it only reads the site: your films and names aren't sent.
+
+## Getting started
+
+You need Windows and Aces High III.
+
+1. Download the zip from **[Releases](../../releases/latest)** and unzip it anywhere. There's nothing to install.
+2. Close Aces High and run `AHDB.exe`.
+3. Follow the three steps on the first page: your films folder, your pilot name, **Add my films**.
+
+![The setup page: a films folder, a pilot name, and the Add my films button](help/setup.png)
+
+Adding takes about 4 seconds a film. Measuring your shots comes after that, a few seconds for each kill. You can stop at any
+time and carry on later. When you have recorded more films, press **Add new films** and only the new ones are read.
+
+**[The manual](docs/MANUAL.md)** covers everything else, including what to do when something goes wrong. It's also in the
+program: press **Help** or F1.
+
+## Your films are safe
+
+- AHDB never changes, moves or deletes a film. The game's own film viewer reads them.
+- Everything stays on your PC. AHDB goes online only when you match a special event, to fetch the public lists and logs from
+  aceshigh.events. If you agree to update your maps, the film viewer downloads them from HiTech Creations.
+
+## Ask your AI (optional)
+
+If you use Claude, or another AI program that supports MCP, it can search your films for you: *"About three months ago I got
+a few kills in a Hurricane. Find that film and play it."* It can do everything the window can.
+
+Claude Desktop (Settings > Developer > Edit Config):
+
+    { "mcpServers": { "ahdb": { "command": "C:\\path\\to\\AHDB\\ahdb-mcp.exe" } } }
+
+Claude Code:
+
+    claude mcp add ahdb -- "C:\path\to\AHDB\ahdb-mcp.exe"
+
+If your AI gets lost, give it [this guide](help/FOR_YOUR_AI.md). What it looks up in your library is sent to the company that
+runs it, like anything else you share with it.
+
+## Something wrong, or an idea?
+
+Open an [issue](../../issues). Say what you pressed, what you expected and what you saw. Please don't attach a film unless
+you're happy for everyone to see it: films hold other players' chat.
+
+## Building it yourself
+
+Qt 6.5 or later (Sql, Concurrent, Quick), CMake and Visual Studio:
+
+    cmake -S . -B build -DCMAKE_PREFIX_PATH=<Qt>/msvc2022_64
+    cmake --build build --config Release
+
+It talks to the film viewer only through the viewer's own command socket, and never reads inside a film file. The window
+can be tested without a viewer: see the first lines of `tools/window_test.qml` and `tools/film_line_test.py`.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE). Aces High is HiTech Creations' game; this is a player's project, not theirs.

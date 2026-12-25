@@ -1,0 +1,65 @@
+#pragma once
+// The library's core: the viewer, the folders, indexing, search and playing. Every action is one method, reached from
+// the window (invoke) and from the local test/automation API (call, http_api.cpp), so both always offer the same.
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QTimer>
+#include <QVariantMap>
+#include <functional>
+#include "indexer.h"
+#include "library.h"
+#include "viewer_link.h"
+
+class Core : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap state READ stateMap NOTIFY changed)
+public:
+    using Done = std::function<void(const QJsonObject &result, const QString &error)>;
+    // The oldest viewer this can index with: `film` and `roster` came with socket protocol 14.
+    // Searching and playing work with any viewer that has the socket.
+    static constexpr int NeedsProtocol = 14;
+    explicit Core(const QString &dbFile, QObject *parent = nullptr);
+
+    void call(const QString &method, const QJsonObject &params, Done done);
+    Q_INVOKABLE void invoke(const QString &method, const QVariantMap &params = {}, const QString &tag = {});
+    Q_INVOKABLE QStringList methods() const;
+    Q_INVOKABLE void openHelp();        // help/index.html beside the program, in the player's browser
+
+    QJsonObject state() const;
+    QVariantMap stateMap() const { return state().toVariantMap(); }
+
+signals:
+    void changed();
+    void answered(const QString &tag, const QVariantMap &result, const QString &error);
+    void message(const QString &text);
+
+private:
+    Library m_lib;
+    ViewerLink m_link;
+    Indexer m_indexer;
+    QString m_viewerPath, m_waiting, m_dbError, m_busy;   // m_busy: what the viewer is being asked to do, in words
+    QJsonObject m_counts;
+    QStringList m_maps;
+    int m_declined = 0;
+    QFile m_log;
+    QTimer m_questions;
+    QNetworkAccessManager m_net;
+    qint64 m_lastFetch = 0;
+    std::shared_ptr<std::function<void(int)>> m_keep, m_keepLogs;
+    bool callEvents(const QString &method, const QJsonObject &params, Done done);   // core_events.cpp
+    void fetchJson(const QString &path, std::function<void(const QJsonObject &, const QString &)> done);
+    void ensureFrames(std::function<void(const QString &)> done);
+    void withFrameLogs(const QList<qint64> &ids, std::function<void(const QString &)> done);
+    static QString tooOld();
+    bool viewerTooOld() const { return m_link.protocol() > 0 && m_link.protocol() < NeedsProtocol; }   // the last one met
+    // The viewer, started (minimised) if it isn't running, and linked: then(error), error empty when it is ready.
+    void withViewer(std::function<void(const QString &error)> then);
+    void setBusy(const QString &what) { m_busy = what; emit changed(); }
+    void startWork(const std::function<void()> &start, Done done);      // indexing or the deep pass, once the viewer is ready
+    QString suggestedFolder() const;
+    QJsonObject filmPage(qint64 film) const;     // a film's facts, and when the player shot down and was shot down in it
+    void restartViewer(const QString &why, std::function<void(bool)> done);
+};

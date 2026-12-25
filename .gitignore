@@ -1,0 +1,6 @@
+build/
+__pycache__/
+*.ahf
+*.ahftracks
+*.db
+spike/out/*.txt
