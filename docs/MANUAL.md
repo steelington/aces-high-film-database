@@ -71,7 +71,15 @@
 <h2 id="play">Playing it</h2>
 <p><b>Play</b> starts the film viewer if it isn't running, opens the film, and begins ten seconds before the moment. If the viewer asks a question, such as whether to download a terrain, answer it in the viewer's window.</p>
 <p>After that the film viewer is yours. This program doesn't touch it again until you press Play or add films.</p>
-<p><b>Making a film?</b> Use this program to find your shots: your hardest kills, your best sorties, or every kill in one aircraft. Press <b>Play</b>, then cut the clip, set up your cameras and make the video in the film viewer.</p>
+
+<h2 id="making">Making films</h2>
+<p>The slow part of making a film is finding the shots. This program does that part, and the film viewer (AHFilm) is where you make the film:</p>
+<ol>
+  <li><b>Find your material.</b> Your hardest shots are under <b>Moments</b>, and your best sorties under <b>My sorties</b> with <b>Sort by</b> set to <b>Kills (most first)</b>. For something funny in chat, choose <b>Chat</b> under <b>Moments</b> and type a word from it.</li>
+  <li><b>Press Play.</b> The film opens ten seconds before the moment.</li>
+  <li><b>Make your film there.</b> Cut the clip, set up your cameras and make the video in the film viewer.</li>
+</ol>
+<p>For camera controls with sliders and a map, see the <a href="https://github.com/steelington/aces-high-film-companion">Aces High film companion</a>. It works with the film viewer too.</p>
 
 <h2 id="events">Special events</h2>
 <p>In special events (FSO, scenarios and others) the game hides who shot whom, so your kills in those films show as <b>not known</b> and their strips are faint. The program gets the kills from the public event logs on <a href="https://aceshigh.events">aceshigh.events</a>, once you say which event it was:</p>
@@ -92,6 +100,9 @@
 
 <h2 id="new">Adding new films</h2>
 <p>After you have recorded more films, close Aces High and press <b>Add new films</b>. Only the new ones are read. If you rename a film, or move it to another of your films folders, press it too, so the program knows where the film is now.</p>
+
+<h2 id="updates">New versions of this program</h2>
+<p>Each time it starts, the program asks GitHub whether there is a newer version. If there is, an <b>Update available</b> button appears at the top. Press it to open the download page in your browser. Nothing is downloaded or installed by itself, and only the program's name and version are sent.</p>
 
 <h2 id="trouble">If something goes wrong</h2>
 <table>
@@ -119,7 +130,6 @@
 <ul>
   <li><b>Your films are never changed,</b> moved or deleted. Removing a folder from the list doesn't touch the films in it.</li>
   <li><b>Everything stays on your PC.</b> The program goes online for two things: when it starts, it asks GitHub whether there is a newer version, and when you match a special event, it fetches the public event lists and logs from aceshigh.events. If you agree to update your maps, the film viewer downloads them from HiTech Creations. Your films and names aren't sent.</li>
-  <li><b>Updates:</b> if there is a newer version, an <b>Update available</b> button appears at the top. It opens the download page in your browser. Nothing is downloaded or installed by itself.</li>
   <li><b>The library</b> is one file: <code>%APPDATA%\AHDB\AH Film Database\library.db</code>. If you delete it, your films are safe, but they must all be added again.</li>
 </ul>
 </main>
