@@ -247,7 +247,7 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
         const QJsonObject c = s["counts"].toObject(), ix = s["indexing"].toObject();
         return {{"films", c["films"]}, {"kills", c["kills"]}, {"events", c["events"]}, {"films_that_failed", c["failed"]},
                 {"films_with_deep_pass", c["deep"]}, {"unidentified_event_films", c["eventsUnmatched"]},
-                {"folders", s["folders"]}, {"my_names", s["myNames"]}, {"today", s["today"]},
+                {"folders", s["folders"]}, {"my_names", s["myNames"]}, {"today", s["today"]}, {"ahdb_version", s["version"]}, {"update_available", s["update"].toString().isEmpty() ? QJsonValue(false) : s["update"]},
                 {"indexing", ix["running"].toBool() ? QJsonValue(ix) : QJsonValue(false)}, {"viewer", s["viewerPath"]}, {"viewer_doing", s["busy"]}, {"maps", s["maps"]},
                 {"films_without_date_and_map_yet", c["needFacts"]}, {"films_needing_a_map", c["needMaps"]}, {"viewer_too_old_to_index", s["viewerTooOld"]}};
     }

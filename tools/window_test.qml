@@ -50,6 +50,13 @@ Item {
             verify(b, "a button that says " + text); verify(b.enabled, text + " can be pressed"); mouseClick(b); wait(30)
         }
 
+        function test_0_update() {
+            open({update: "", version: "0.3.0"}); verify(!shows("Update available"), "no button when there is nothing newer")
+            state({update: "0.4.0"}); win.width = win.minimumWidth; wait(50)
+            const b = withText("Update available: 0.4.0")[0], help = withText("Help")[0]; verify(b)
+            verify(help.mapToItem(win.contentItem, help.width, 0).x <= win.width, "the row still fits the narrowest window")
+            press("Update available: 0.4.0"); verify(root.core.last("openUpdate"))
+        }
         function test_1_new_player() {
             open({myNames: [], folders: [], counts: {films: 0}, suggestedFolder: "D:\\ah\\films"})
             verify(shows("Three steps")); verify(!shows("My sorties"), "no tabs before there are films")

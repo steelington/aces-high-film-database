@@ -117,7 +117,8 @@
 <h2 id="files">Your films and privacy</h2>
 <ul>
   <li><b>Your films are never changed,</b> moved or deleted. Removing a folder from the list doesn't touch the films in it.</li>
-  <li><b>Everything stays on your PC.</b> The program goes online only when you match a special event, to fetch the public event lists and logs from aceshigh.events. If you agree to update your maps, the film viewer downloads them from HiTech Creations. Your films and names aren't sent.</li>
+  <li><b>Everything stays on your PC.</b> The program goes online for two things: when it starts, it asks GitHub whether there is a newer version, and when you match a special event, it fetches the public event lists and logs from aceshigh.events. If you agree to update your maps, the film viewer downloads them from HiTech Creations. Your films and names aren't sent.</li>
+  <li><b>Updates:</b> if there is a newer version, an <b>Update available</b> button appears at the top. It opens the download page in your browser. Nothing is downloaded or installed by itself.</li>
   <li><b>The library</b> is one file: <code>%APPDATA%\AHDB\AH Film Database\library.db</code>. If you delete it, your films are safe, but they must all be added again.</li>
 </ul>
 </main>

@@ -392,6 +392,8 @@ ApplicationWindow {
             Tab { text: "Moments"; on: page === "moments"; onClicked: showPage("moments")
                   ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: "Single kills, landings, chat, bombs" }
             Item { Layout.fillWidth: true }
+            Go { visible: !!st.update; text: "Update available: " + st.update; implicitHeight: 42; onClicked: core.invoke("openUpdate", {}, "update")
+                 ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: "You have " + st.version + ". This opens the download page in your browser." }
             Label { text: count(counts.films) + " films"; color: theme.muted; Layout.rightMargin: 6 }
             Button { text: "Add new films"; visible: !ix.running; enabled: !st.busy; implicitHeight: 42; onClicked: { problem = ""; core.invoke("index", {deep: false}, "add") }
                      ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: "Look in your films folders for films recorded since last time" }

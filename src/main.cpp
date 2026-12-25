@@ -43,6 +43,9 @@ int main(int argc, char *argv[]) {
     engine.loadFromModule("FilmLibrary", "Main");
     auto *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow *>(engine.rootObjects().first());
 
+    // Not for tests and pictures (their own pipe, API or --grab), unless they bring their own answer.
+    if (qEnvironmentVariableIsSet("AHDB_UPDATE_API") || !(args.contains("--api") || args.contains("--pipe") || args.contains("--grab"))) core.checkForUpdate();
+
     const QString grab = arg(args, "--grab");
     if (window && !grab.isEmpty()) {
         const int ms = int(arg(args, "--grab-after", "2.5").toDouble() * 1000);

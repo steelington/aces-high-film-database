@@ -28,6 +28,9 @@ public:
     Q_INVOKABLE QStringList methods() const;
     Q_INVOKABLE void openHelp();        // help/index.html beside the program, in the player's browser
 
+    void checkForUpdate();              // core_update.cpp: once, as the program starts
+    static QString newerVersion(const QString &tag, const QString &current);   // the offered version if it is newer, else empty
+
     QJsonObject state() const;
     QVariantMap stateMap() const { return state().toVariantMap(); }
 
@@ -40,6 +43,8 @@ private:
     Library m_lib;
     ViewerLink m_link;
     Indexer m_indexer;
+    QString m_update;                   // a newer AHDB's version, once GitHub has said there is one
+    bool openUpdate();                  // its page, in the player's browser
     QString m_viewerPath, m_waiting, m_dbError, m_busy;   // m_busy: what the viewer is being asked to do, in words
     QJsonObject m_counts;
     QStringList m_maps;

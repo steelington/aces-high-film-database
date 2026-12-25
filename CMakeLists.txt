@@ -26,7 +26,7 @@ qt_add_executable(AHDB WIN32
     src/local_api.cpp src/local_api.h
     src/deep_pass.cpp src/deep_pass.h
     src/shot_score.cpp src/shot_score.h
-    src/event_match.cpp src/event_match.h src/core_events.cpp
+    src/event_match.cpp src/event_match.h src/core_events.cpp src/core_update.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/app.rc
 )
 qt_add_qml_module(AHDB

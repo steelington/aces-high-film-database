@@ -168,7 +168,7 @@ void Core::openHelp() {
 }
 
 QStringList Core::methods() const {
-    return {"status", "findViewer", "setViewer", "startViewer", "addFolder", "removeFolder", "index", "stopIndex", "mapsLater", "search", "sorties",
+    return {"status", "findViewer", "setViewer", "startViewer", "addFolder", "removeFolder", "index", "stopIndex", "mapsLater", "openUpdate", "search", "sorties",
             "filmEvents", "filmRoster", "setMyNames", "films", "play", "deepPass", "eventSuggest", "eventConfirm", "eventClear"};
 }
 
@@ -179,7 +179,7 @@ QJsonObject Core::state() const {
             {"waiting", m_waiting}, {"folders", QJsonArray::fromStringList(m_lib.folders())}, {"indexing", m_indexer.progress()},
             {"counts", m_counts}, {"db", m_lib.file()}, {"dbError", m_dbError},
             {"questionsDeclined", m_declined}, {"mapsLater", QSettings().value("mapsLater", 0).toInt()}, {"myNames", QJsonArray::fromStringList(m_lib.myNames())},
-            {"today", QDate::currentDate().toString(Qt::ISODate)}};
+            {"today", QDate::currentDate().toString(Qt::ISODate)}, {"version", AHDB_VERSION}, {"update", m_update}};
 }
 
 void Core::invoke(const QString &method, const QVariantMap &params, const QString &tag) {
@@ -242,6 +242,7 @@ void Core::call(const QString &method, const QJsonObject &p, Done done) {
     }
     // "Not now" to the maps: not asked again until more films need one.
     if (method == "mapsLater") { QSettings().setValue("mapsLater", m_counts["needMaps"].toInt()); emit changed(); ok(); return; }
+    if (method == "openUpdate") { if (openUpdate()) ok(); else fail("The download page couldn't be opened in your browser."); return; }
     if (method == "stopIndex") { m_indexer.stop(); ok(); return; }
     if (method == "search") {
         QElapsedTimer timer; timer.start();

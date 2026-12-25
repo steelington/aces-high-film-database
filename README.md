@@ -57,8 +57,8 @@ AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.even
 2. Check the dates and press **Look**. The most likely events come first: press **This one** on yours.
 3. It downloads that event's log, lines it up with your film, and fills in every kill with who shot whom.
 
-Now the film has its strip and its timeline, and your FSO kills turn up in your sorties and searches like any others. This is
-the only time AHDB itself goes online, and it only reads the site: your films and names aren't sent.
+Now the film has its strip and its timeline, and your FSO kills turn up in your sorties and searches like any others. AHDB
+only reads the site: your films and names aren't sent.
 
 ## Getting started
 
@@ -79,8 +79,12 @@ program: press **Help** or F1.
 ## Your films are safe
 
 - AHDB never changes, moves or deletes a film. The game's own film viewer reads them.
-- Everything stays on your PC. AHDB goes online only when you match a special event, to fetch the public lists and logs from
-  aceshigh.events. If you agree to update your maps, the film viewer downloads them from HiTech Creations.
+- Everything stays on your PC. AHDB goes online for two things only: when it starts, it asks GitHub whether there is
+  a newer version, and when you match a special event, it fetches the public lists and logs from aceshigh.events. Your films
+  and names are never sent.
+- If there is a newer version, an **Update available** button opens this page. AHDB never downloads or installs anything by
+  itself.
+- If you agree to update your maps, the film viewer downloads them from HiTech Creations.
 
 ## Ask your AI (optional)
 

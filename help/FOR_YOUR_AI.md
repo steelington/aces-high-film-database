@@ -18,6 +18,9 @@ game's own film viewer at the right moment. They never change a film.
 To play something, pass the result's `path` and its time in seconds (`start` for a sortie, `t` for an event or a shot) to
 `play_film`. If one result clearly fits, play it. If several do, list them briefly and ask.
 
+If `update_available` gives a version number, tell the player once that a newer AHDB is out: the **Update available** button in
+its window opens the download page.
+
 ## What players say, and what to call
 
 | They say | Call |
