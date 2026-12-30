@@ -21,7 +21,8 @@ struct RosterLine { int id = -1; QString pilot, country, aircraft, squad; double
 struct FilmFacts {
     bool ok = false, cut = false;
     QString version, recorded, terrain, recorder;
-    int recorderId = -1;
+    QString arena;                  // its name in the game's arena list, Library::Offline, or empty: not in the film (before 3.08 Patch 2)
+    int recorderId = -1, killFeed = -1;   // killFeed: 1 on, 0 off (a special event), -1 not in the film
     QVector<RosterLine> roster;
 };
 FilmFacts parseFilmFacts(const QStringList &film, const QStringList &roster);
@@ -30,6 +31,7 @@ class Library {
 public:
     // Bump when what an index holds changes: films indexed with an older version are indexed again.
     static constexpr int IndexVersion = 1;
+    static constexpr const char *Offline = "Offline";   // the arena of a film recorded offline
 
     bool open(const QString &file, QString *error = nullptr);
     QString file() const { return m_file; }
@@ -54,6 +56,7 @@ public:
     // When these pilots shot someone down and were shot down, by film (one, or all): {kills: [{t, who}], deaths: [{t, who}]}.
     QHash<qint64, QJsonObject> marks(const QStringList &pilots, qint64 film = 0) const;
     QStringList maps() const;   // every map in the library, by name
+    QStringList arenas() const; // and every arena
     // Files under a folder that are no longer there: dropped from the list (their films stay while another copy is known).
     int forgetMissing(const QStringList &seenPaths, const QStringList &underFolders);
 
@@ -62,10 +65,10 @@ public:
     // (either side of a kill, the landing pilot, the chat sender), mine with pilots (any of these names), kinds (list), limit. Newest films first, then film time.
     QJsonArray search(const QJsonObject &filters, QString *error = nullptr) const;
     // Films, newest first. Filters (all optional): name (words, each somewhere in a path of the film: its file name or
-    // folder, any case), recorder, map, pilot (in the film's roster), aircraft (part of the name; flown by pilot if one is
+    // folder, any case), recorder, map, arena, pilot (in the film's roster), aircraft (part of the name; flown by pilot if one is
     // given, else by whoever recorded the film, or by anyone with everyone: true), squad (someone of it in the film),
     // type (full or cut), from / to (YYYY-MM-DD, local days), limit. names (the player's own) adds his kills, best sortie
-    // and sorties in each, and marks: when he shot down and was shot down. sort: date, kills, best, sorties, length, pilots, map, recorder, aircraft, type, version, file.
+    // and sorties in each, and marks: when he shot down and was shot down. sort: date, kills, best, sorties, length, pilots, map, arena, recorder, aircraft, type, version, file.
     // Dates everywhere: when the film was recorded (or cut); the file's date only where the film has none (dateIs).
     QJsonArray films(const QJsonObject &filters = {}) const;
     // Sorties: a landing message (it names the aircraft and the kills) with that pilot's kills before it in the film,
@@ -97,7 +100,8 @@ public:
     QVector<KillRef> killsOf(qint64 film) const;
     bool storeDeep(qint64 film, const DeepResult &r);
     QStringList myNames() const;
-    // Special events (event_match.h). eventFilm: a kill with the killer hidden. frames: aceshigh.events' list, kept;
+    // Special events (event_match.h). eventFilm: recorded with the kill feed off; for a film that doesn't say, one with no
+    // kill message naming its killer. frames: aceshigh.events' list, kept;
     // frameLog: a frame's API reply, fetched once. setFilmEvent: the frame the player confirmed (0 = none of them) with
     // its log on the film's clock; clearFilmEvent undoes it.
     bool eventFilm(qint64 film) const;

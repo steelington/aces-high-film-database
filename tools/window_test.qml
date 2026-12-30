@@ -108,6 +108,14 @@ Item {
             open({counts: {films: 1, eventsUnmatched: 97}}); root.core.replies = Object.assign({}, root.core.replies, {sorties: {sorties: []}})
             press("Search"); verify(shows("97 special event films hide who shot whom"), "nothing found: says the kills may be in those")
         }
+        function test_5b_arenas() {
+            open(); press("Films"); verify(!shows("Arena"), "no arena box or column until a film says its arena")
+            const f = Object.assign({}, film, {arena: "Late War"}); open({arenas: ["Late War", "Offline"]})
+            root.core.replies = Object.assign({}, root.core.replies, {films: {films: [f]}, filmEvents: {events: [], deep: true, film: f}})
+            press("Films"); verify(shows("Arena")); verify(shows("Late War")); compare(root.core.last("films").params.arena, "")
+            win.boxes = Object.assign({}, win.boxes, {sorties: {arena: 1}}); press("My sorties"); compare(root.core.last("sorties").params.arena, "Late War")
+            press("Films"); press("What happened"); verify(shows("in Late War"), "the film's page says it too")
+        }
         function test_6_typed_dates() {
             open()
             compare(win.day("1 Mar 2024"), "2024-03-01"); compare(win.day("31 march 2024"), "2024-03-31"); compare(win.day("2024-3-1"), "2024-03-01"); compare(win.day(" "), "")

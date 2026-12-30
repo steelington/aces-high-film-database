@@ -47,7 +47,7 @@ private:
     bool openUpdate();                  // its page, in the player's browser
     QString m_viewerPath, m_waiting, m_dbError, m_busy;   // m_busy: what the viewer is being asked to do, in words
     QJsonObject m_counts;
-    QStringList m_maps;
+    QStringList m_maps, m_arenas;
     int m_declined = 0;
     QFile m_log;
     QTimer m_questions;

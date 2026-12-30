@@ -44,19 +44,21 @@ its window opens the download page.
 ## Finding things
 
 **`find_sorties`**: flights, one result each: aircraft, kills, how it ended, and `start`.
-`aircraft` (part of a name), `min_kills`, `from`, `to` (YYYY-MM-DD), `map`, `pilot` (someone else), `everyone`,
+`aircraft` (part of a name), `min_kills`, `from`, `to` (YYYY-MM-DD), `map`, `arena`, `pilot` (someone else), `everyone`,
 `sort` (date, kills, damage, aircraft, map), `reverse`, `limit`.
 
 **`best_shots`**: the player's kills by how hard the shot was. `sort` (hardest, lead, range, crossing), `guns` (pilot,
-gunner, ground), `victim`, `from`, `to`, `map`, `limit`. See "Hard shots" below.
+gunner, ground), `victim`, `from`, `to`, `map`, `arena`, `limit`. See "Hard shots" below.
 
 **`search_events`**: single moments in every film: kills, landings, chat, host messages, bombs. `text` (all the words must
-appear), `pilot`, `mine`, `kinds` (kill, land, chat, system, drop), `from`, `to`, `map`, `near_only` with
+appear), `pilot`, `mine`, `kinds` (kill, land, chat, system, drop), `from`, `to`, `map`, `arena`, `near_only` with
 `max_distance_ft` (only kills close enough to be in the film), `limit`.
 
-**`list_films`**: whole films. `name` (words in the file name or folder), `recorder`, `map`, `pilot` (someone in it),
+**`list_films`**: whole films. `name` (words in the file name or folder), `recorder`, `map`, `arena`, `pilot` (someone in it),
 `aircraft`, `everyone`, `squad`, `type` (full or cut), `from`, `to`, `unidentified_event_films`, `sort` (date, kills, best,
-sorties, length, pilots, map, recorder, aircraft, type, version, file), `reverse`, `limit`.
+sorties, length, pilots, map, arena, recorder, aircraft, type, version, file), `reverse`, `limit`.
+
+Films say which `arena` they were recorded in only since game version 3.08 Patch 2: a search by arena leaves out older ones.
 
 **`film_timeline`**: one film's events in order. `path`, `view` (mine, near, arena), `kinds`, `from_t`, `to_t`, `pilot`,
 `max_distance_ft`, `limit`.

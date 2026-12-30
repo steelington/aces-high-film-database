@@ -97,8 +97,8 @@ bool Core::callEvents(const QString &method, const QJsonObject &p, Done done) {
     if (method == "eventClear") { m_lib.clearFilmEvent(film); m_counts = m_lib.counts(); emit changed(); done({{"film", m_lib.filmInfo(film)}}, {}); return true; }
 
     if (!m_lib.eventFilm(film)) {
-        fail("its kill messages name the killers, so it was recorded with the kill feed on (the main arena or another"
-             " open arena, not a special event): there is no event log to match");
+        fail("it was recorded offline, or with the kill feed on (the main arena or another open arena, not a special event):"
+             " there is no event log to match");
         return true;
     }
     QStringList names;

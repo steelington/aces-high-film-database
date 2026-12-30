@@ -10,8 +10,12 @@ the film in Aces High's own film viewer (AHFilm), ten seconds before it happened
 
 ![The Films list: each film with its date, map, aircraft, and a strip of your kills and deaths](help/films.png)
 
-> **Not released yet.** AHDB needs a new version of the Aces High film viewer, which HiTech Creations is working on. The
-> download will be here when that version of the game is out.
+> **Not released yet, but close.** AHDB needs Aces High III 3.08 Patch 2 or later, which is out now. The download will be
+> here once AHDB has been tested with it.
+
+**Thank you, HiTech.** AHDB exists because HiTech Creations added what it needed to the game and its film viewer. The viewer
+can now tell AHDB when and where a film was recorded and who was in it. Since 3.08 Patch 2, films also record which arena they
+were made in and whether kill messages were on, which is how AHDB can tell an FSO film from a normal night.
 
 ## What you can find
 

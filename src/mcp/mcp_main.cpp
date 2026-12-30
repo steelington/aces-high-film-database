@@ -75,11 +75,14 @@ const char *DatesNote = "Dates and times are the player's local ones: when the f
                         "isn't that: cut = a clip, and this is when it was cut (the fight is older); file = only the file's own date "
                         "is known, which for a copied film may be when it was copied.";
 const char *MapNote = "Only films on this map, by its name in library_status's maps (any case)";
+const char *ArenaNote = "Only films recorded in this arena, by its name in library_status's arenas (any case; Offline = offline practice). "
+                        "Only films recorded with game 3.08 Patch 2 or later say their arena: others never match";
 // date, date_is (unless it is simply when it was recorded) and map, the same for every result.
 void place(QJsonObject &o, const QJsonObject &from) {
     o["date"] = from["date"];
     if (from["dateIs"].toString() != "recorded") o["date_is"] = from["dateIs"];
     if (!from["map"].toString().isEmpty()) o["map"] = from["map"];
+    if (!from["arena"].toString().isEmpty()) o["arena"] = from["arena"];
 }
 
 QJsonArray tools() {
@@ -104,7 +107,7 @@ QJsonArray tools() {
                          {"min_kills", prop("integer", "At least this many kills: the victories landed, or his kill messages in the film where those are more")},
                          {"from", prop("string", "From this date, YYYY-MM-DD")},
                          {"to", prop("string", "Up to and including this date, YYYY-MM-DD")},
-                         {"map", prop("string", MapNote)},
+                         {"map", prop("string", MapNote)}, {"arena", prop("string", ArenaNote)},
                          {"pilot", prop("string", "Another pilot's name instead of the player's own")},
                          {"everyone", prop("boolean", "Every pilot's sorties, not just the player's")},
                          {"sort", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"date", "kills", "damage", "aircraft", "map"}},
@@ -119,7 +122,7 @@ QJsonArray tools() {
                          {"kinds", kinds},
                          {"from", prop("string", "From this date, YYYY-MM-DD")},
                          {"to", prop("string", "Up to and including this date, YYYY-MM-DD")},
-                         {"map", prop("string", MapNote)},
+                         {"map", prop("string", MapNote)}, {"arena", prop("string", ArenaNote)},
                          {"near_only", prop("boolean", "Only kills that were in the recorder's film within max_distance_ft of him "
                                                        "(films that have had the deep pass); other kinds as they are")},
                          {"max_distance_ft", prop("number", "With near_only: within this many feet (default 10000)")},
@@ -138,7 +141,7 @@ QJsonArray tools() {
                          {"victim", prop("string", "Only kills of this pilot")},
                          {"from", prop("string", "From this date, YYYY-MM-DD")},
                          {"to", prop("string", "Up to and including this date, YYYY-MM-DD")},
-                         {"map", prop("string", MapNote)},
+                         {"map", prop("string", MapNote)}, {"arena", prop("string", ArenaNote)},
                          {"limit", prop("integer", "Most results (default 10)")}}),
         tool("film_timeline", "One film's events in order (what happened, and when, in seconds into the film), to check a sortie "
              "or pick the moment to play. view mine (default): only what the recorder's film shows of him: his kills, who shot him "
@@ -160,13 +163,13 @@ QJsonArray tools() {
              QJsonObject{{"path", prop("string", "The film's path")},
                          {"t", prop("number", "Seconds into the film (a sortie's start, or an event's t)")},
                          {"lead", prop("number", "Start this many seconds earlier (default 10)")}}, {"path", "t"}),
-        tool("list_films", QString("The indexed films, newest first: path, date, map, length, who recorded it and the aircraft he flew, the "
+        tool("list_films", QString("The indexed films, newest first: path, date, map, arena (where the film says it), length, who recorded it and the aircraft he flew, the "
              "game version, whether it is a full recording or a cut clip, how many pilots are in it, kill messages, copies; with the "
              "deep pass, the kills that were in the film. Find films by name (words in the file name or folder), map, pilot, "
              "aircraft or squad. For everyone in one film, film_roster. ") + DatesNote,
              QJsonObject{{"name", prop("string", "Words in the film's file name or folder, any case (e.g. squad night, FSO_MAR24)")},
                          {"recorder", prop("string", "Films recorded by this pilot")},
-                         {"map", prop("string", MapNote)},
+                         {"map", prop("string", MapNote)}, {"arena", prop("string", ArenaNote)},
                          {"pilot", prop("string", "Films this pilot is in (near the camera at some point)")},
                          {"aircraft", prop("string", "Part of an aircraft or vehicle name: flown by pilot if given, else by whoever recorded the film")},
                          {"everyone", prop("boolean", "With aircraft and no pilot: flown by anyone in the film")},
@@ -176,7 +179,7 @@ QJsonArray tools() {
                          {"to", prop("string", "Up to and including this date, YYYY-MM-DD")},
                          {"unidentified_event_films", prop("boolean", "Only special event films (kill feed off: FSO, scenarios, "
                                                            "CC...) not yet matched to their aceshigh.events frame")},
-                         {"sort", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"date", "kills", "best", "sorties", "length", "pilots", "map", "recorder", "aircraft", "type", "version", "file"}},
+                         {"sort", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"date", "kills", "best", "sorties", "length", "pilots", "map", "arena", "recorder", "aircraft", "type", "version", "file"}},
                                               {"description", "Order: date (default, newest first), kills (the player's own, most first), best (his best single sortie), sorties (his), length (longest), pilots (most in it), or A to Z by the rest"}}},
                          {"reverse", prop("boolean", "The other way round, e.g. with date: oldest first")},
                          {"limit", prop("integer", "Most films (default 100)")}}),
@@ -189,7 +192,7 @@ QJsonArray tools() {
              "Special event arenas hide who shot whom, so their films have no kill credits; the frame's public log has them. The "
              "app SUGGESTS frames, best first: it checks the film's own deaths and landings against each frame's log (agree: how "
              "many line up at one clock offset) and whether the recorder (or the player's names) flew that frame. A main-arena "
-             "film is refused: its kill messages name the killers. starts_together: the log also puts the film's start where the "
+             "film is refused: its kill feed was on. starts_together: the log also puts the film's start where the "
              "film's own clock does, two independent signs it is the one. Frames between from and to are looked at (default: a day "
              "either side of when it was recorded; if list_films gives the film a date_is of cut or file, ask the player roughly "
              "when they flew it). ALWAYS show the player the suggestions and let them choose; never confirm one yourself.",
@@ -236,7 +239,7 @@ QJsonArray tools() {
 // reverse: against each order's natural way round (words A to Z, everything else most or newest first).
 void order(QJsonObject &p, const QJsonObject &a) {
     if (!a["reverse"].toBool()) return;
-    static const QStringList words{"map", "aircraft", "recorder", "type", "version", "file"};
+    static const QStringList words{"map", "arena", "aircraft", "recorder", "type", "version", "file"};
     p["desc"] = words.contains(a["sort"].toString());
 }
 
@@ -248,12 +251,12 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
         return {{"films", c["films"]}, {"kills", c["kills"]}, {"events", c["events"]}, {"films_that_failed", c["failed"]},
                 {"films_with_deep_pass", c["deep"]}, {"unidentified_event_films", c["eventsUnmatched"]},
                 {"folders", s["folders"]}, {"my_names", s["myNames"]}, {"today", s["today"]}, {"ahdb_version", s["version"]}, {"update_available", s["update"].toString().isEmpty() ? QJsonValue(false) : s["update"]},
-                {"indexing", ix["running"].toBool() ? QJsonValue(ix) : QJsonValue(false)}, {"viewer", s["viewerPath"]}, {"viewer_doing", s["busy"]}, {"maps", s["maps"]},
+                {"indexing", ix["running"].toBool() ? QJsonValue(ix) : QJsonValue(false)}, {"viewer", s["viewerPath"]}, {"viewer_doing", s["busy"]}, {"maps", s["maps"]}, {"arenas", s["arenas"]},
                 {"films_without_date_and_map_yet", c["needFacts"]}, {"films_needing_a_map", c["needMaps"]}, {"viewer_too_old_to_index", s["viewerTooOld"]}};
     }
     if (name == "find_sorties") {
         QJsonObject p{{"limit", a["limit"].toInt(25)}};
-        for (const char *k : {"aircraft", "from", "to", "pilot", "everyone", "map", "sort"}) if (a.contains(k)) p[k] = a[k];
+        for (const char *k : {"aircraft", "from", "to", "pilot", "everyone", "map", "arena", "sort"}) if (a.contains(k)) p[k] = a[k];
         order(p, a);
         if (a.contains("min_kills")) p["minKills"] = a["min_kills"];
         const QJsonObject r = callApp("sorties", p, error);
@@ -282,7 +285,7 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
     }
     if (name == "search_events") {
         QJsonObject p{{"limit", a["limit"].toInt(50)}};
-        for (const char *k : {"text", "pilot", "mine", "kinds", "from", "to", "map"}) if (a.contains(k)) p[k] = a[k];
+        for (const char *k : {"text", "pilot", "mine", "kinds", "from", "to", "map", "arena"}) if (a.contains(k)) p[k] = a[k];
         if (a["near_only"].toBool()) { p["nearOnly"] = true; p["maxDistance"] = a["max_distance_ft"].toDouble(10000); }
         const QJsonObject r = callApp("search", p, error);
         if (!error->isEmpty()) return {};
@@ -299,7 +302,7 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
     }
     if (name == "best_shots") {
         QJsonObject p{{"limit", a["limit"].toInt(10)}, {"shots", true}, {"mine", true}, {"kinds", QJsonArray{"kill"}}};
-        for (const char *k : {"from", "to", "map", "sort", "guns"}) if (a.contains(k)) p[k] = a[k];
+        for (const char *k : {"from", "to", "map", "arena", "sort", "guns"}) if (a.contains(k)) p[k] = a[k];
         if (a.contains("victim")) p["pilot"] = a["victim"];
         const QJsonObject r = callApp("search", p, error);
         if (!error->isEmpty()) return {};
@@ -344,7 +347,7 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
     }
     if (name == "list_films") {
         QJsonObject p{{"limit", a["limit"].toInt(100)}};
-        for (const char *k : {"name", "recorder", "from", "to", "map", "pilot", "aircraft", "everyone", "squad", "type", "sort"}) if (a.contains(k)) p[k] = a[k];
+        for (const char *k : {"name", "recorder", "from", "to", "map", "arena", "pilot", "aircraft", "everyone", "squad", "type", "sort"}) if (a.contains(k)) p[k] = a[k];
         order(p, a);
         if (a["unidentified_event_films"].toBool()) p["eventFilms"] = "unknown";
         const QJsonObject r = callApp("films", p, error);

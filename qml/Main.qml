@@ -50,6 +50,8 @@ ApplicationWindow {
     readonly property bool noFilms: (counts.films || 0) === 0
     readonly property string mapKey: (st.maps || []).join("\n")   // a new list only when the maps change, not at every progress step
     readonly property var maps: mapKey ? mapKey.split("\n") : []
+    readonly property string arenaKey: (st.arenas || []).join("\n")
+    readonly property var arenas: arenaKey ? arenaKey.split("\n") : []   // none until a film from 3.08 Patch 2 on is in the library
     property string status: ""              // what the core is doing (the event window shows it)
     property string problem: st.dbError || ""
     property string page: "sorties"         // sorties, films, moments or setup
@@ -66,9 +68,9 @@ ApplicationWindow {
     // The films table: what a click on a heading sorts by.
     property string sortKey: "date"
     property bool sortDown: true
-    readonly property var filmColumns: [{key: "date", label: "Date", width: 138}, {key: "map", label: "Map", width: 84}, {key: "length", label: "Length", width: 58},
+    readonly property var filmColumns: [{key: "date", label: "Date", width: 138}, {key: "map", label: "Map", width: 84}].concat(arenas.length ? [{key: "arena", label: "Arena", width: 96}] : [], [{key: "length", label: "Length", width: 58},
         {key: "recorder", label: "Recorded by", width: 92}, {key: "aircraft", label: "Recorder's aircraft", width: 0},
-        countColumn, {key: "strip", label: "Kills and deaths", width: 150}, {key: "type", label: "Type", width: 38}, {key: "file", label: "File", width: 0}]
+        countColumn, {key: "strip", label: "Kills and deaths", width: 150}, {key: "type", label: "Type", width: 38}, {key: "file", label: "File", width: 0}])
     // What the fixed columns, the gaps and the buttons leave, shared by Aircraft and File: headings and rows use the same.
     readonly property real fillWidth: Math.max(60, (list.width - 26 - filmButtons - 10 * filmColumns.length - filmColumns.reduce((a, c) => a + c.width, 0)) / 2)
     function mapName(m) { return m ? m.charAt(0).toUpperCase() + m.slice(1) : "" }
@@ -99,6 +101,7 @@ ApplicationWindow {
     function filmFacts(f) {
         const p = [dateOf(f) ? (f.dateIs === "cut" ? "Cut " : f.dateIs === "file" ? "File dated " : "Recorded ") + niceDate(f.date) : ""]
         if (f.map) p.push(mapName(f.map))
+        if (f.arena) p.push(f.arena === "Offline" ? "offline" : "in " + f.arena)
         if (f.length) p.push(clock(f.length) + " long")
         if (f.recorder) p.push("by " + f.recorder)
         if (f.version) p.push("game " + f.version)
@@ -188,7 +191,8 @@ ApplicationWindow {
         const typed = when.currentIndex === when.count - 1 ? days(fromDate.text, toDate.text) : {from: daysFrom(), to: ""}
         if (typed.bad) { problem = typed.bad; return }
         const who = pilot.text.trim()
-        const f = {from: typed.from, to: typed.to, map: mapBox.currentIndex > 0 ? maps[mapBox.currentIndex - 1] : ""}
+        const f = {from: typed.from, to: typed.to, map: mapBox.currentIndex > 0 ? maps[mapBox.currentIndex - 1] : "",
+                   arena: arenaBox.currentIndex > 0 ? arenas[arenaBox.currentIndex - 1] : ""}
         if (page === "films") {
             if (!myNames.length && ["kills", "best", "sorties"].indexOf(sortKey) >= 0) problem = "To sort by your own kills or sorties, AHDB needs your pilot name: press My films and names and fill it in."
             core.invoke("films", Object.assign(f, {name: words.text, pilot: who, aircraft: aircraft.text, squad: squad.text, sort: sortKey, desc: sortDown,
@@ -205,15 +209,15 @@ ApplicationWindow {
         }
     }
     function clearBoxes() { for (const b of [words, pilot, aircraft, squad, minKills, fromDate, toDate]) b.text = ""
-                            for (const c of [mapBox, when, filmType]) c.currentIndex = 0 }
+                            for (const c of [mapBox, arenaBox, when, filmType]) c.currentIndex = 0 }
     function showPage(p) {
         problem = ""
-        if (page !== "setup") boxes[page] = {pilot: pilot.text, aircraft: aircraft.text, words: words.text, map: mapBox.currentIndex, when: when.currentIndex, from: fromDate.text, to: toDate.text}
+        if (page !== "setup") boxes[page] = {pilot: pilot.text, aircraft: aircraft.text, words: words.text, map: mapBox.currentIndex, arena: arenaBox.currentIndex, when: when.currentIndex, from: fromDate.text, to: toDate.text}
         page = p
         if (p === "setup") { if (oneFilm) back(); return }
         const b = boxes[p] || {}
         pilot.text = b.pilot || ""; aircraft.text = b.aircraft || ""; words.text = b.words || ""; fromDate.text = b.from || ""; toDate.text = b.to || ""
-        mapBox.currentIndex = b.map || 0; when.currentIndex = b.when || 0
+        mapBox.currentIndex = b.map || 0; arenaBox.currentIndex = b.arena || 0; when.currentIndex = b.when || 0
         results = []; searched = false
         search()
     }
@@ -454,6 +458,9 @@ ApplicationWindow {
                         TextField { id: pilot; width: 130; onAccepted: search(); placeholderText: page === "sorties" || page === "moments" && !!moment.mine && !moment.shots ? "you" : "anyone" } }
                     Field { label: "Squad in the film"; visible: page === "films"; TextField { id: squad; width: 120; placeholderText: "any"; onAccepted: search() } }
                     Field { label: "Map"; ComboBox { id: mapBox; width: 125; model: ["Any map"].concat(maps.map(mapName)); onActivated: search() } }
+                    Field { label: "Arena"; visible: arenas.length > 0
+                        ComboBox { id: arenaBox; width: 150; model: ["Any arena"].concat(arenas); onActivated: search()
+                                   ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: "Films say their arena since game version 3.08 Patch 2. Older ones aren't found by it." } }
                     Field { label: "When"
                         ComboBox { id: when; width: 150; model: ["Any time", "Last month", "Last 3 months", "Last 6 months", "Last 12 months", "Last 2 years", "This year", "Choose dates..."]
                                    onActivated: if (currentIndex < count - 1) search(); else fromDate.forceActiveFocus() } }

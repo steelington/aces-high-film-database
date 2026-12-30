@@ -89,7 +89,8 @@
   <li>Press <b>This one</b>. The event's log is downloaded, lined up with your film, and every kill is filled in with who shot whom.</li>
 </ol>
 <p>Now the film has its strip and its timeline, and those kills turn up in your sorties and searches like any others. Only the event lists and logs are fetched: your films and names aren't sent.</p>
-<p>If none is right, press <b>None of these</b>. If you picked the wrong one, open it again and press <b>Undo match</b>. A film with no kill messages at all also gets this button, because it might have been an event.</p>
+<p>If none is right, press <b>None of these</b>. If you picked the wrong one, open it again and press <b>Undo match</b>. An older film with no kill messages at all also gets this button, because it might have been an event. Films recorded with game version 3.08 Patch 2 or later can say for themselves.</p>
+<p>Those newer films also hold the name of their arena. Once you have one, the <b>Films</b> tab shows an <b>Arena</b> column, and you can search by arena. Older films don't say, so that search leaves them out.</p>
 
 <h2 id="near">Kills near you</h2>
 <p>In a three-hour film there may be hundreds of kill messages, but only a few of those fights were close enough to see. The program can work out which. It is slow, about 30 seconds a film and 2 minutes for a long one, so there are two ways to do it:</p>

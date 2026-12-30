@@ -115,6 +115,14 @@ const char *Map8[] = {
     "ALTER TABLE films ADD COLUMN map_missing INTEGER",
     "UPDATE meta SET value = '8' WHERE key = 'schema_version'",
 };
+// Schema 9: films.arena and kill_feed (1 on, 0 off), which films hold from game 3.08 Patch 2 on; NULL = not in the film.
+// A film from such a game read before they were kept has its facts read again.
+const char *Arena9[] = {
+    "ALTER TABLE films ADD COLUMN arena TEXT",
+    "ALTER TABLE films ADD COLUMN kill_feed INTEGER",
+    "UPDATE films SET facts_at = NULL WHERE game_version >= '3.08.2'",
+    "UPDATE meta SET value = '9' WHERE key = 'schema_version'",
+};
 // The viewer's names for a gun somebody mans at a field or on a ship, and for a pilot under his parachute: not what he flew.
 #define NOT_FLOWN "('Gun Ship or Field', 'Chute')"
 QString likePart(const QString &w) { return "%" + QString(w).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"; }
@@ -207,21 +215,30 @@ bool Library::open(const QString &file, QString *error) {
             if (!q.exec(sql)) { if (error) *error = "maps: " + q.lastError().text(); db.rollback(); return false; }
         db.commit();
     }
+    q.exec("SELECT value FROM meta WHERE key = 'schema_version'");
+    if (q.next() && q.value(0).toInt() < 9) {
+        db.transaction();
+        for (const char *sql : Arena9)
+            if (!q.exec(sql)) { if (error) *error = "arenas: " + q.lastError().text(); db.rollback(); return false; }
+        db.commit();
+    }
     m_file = file;
     return true;
 }
 
 // Protocol 15 quotes the arena's name and adds killfeed at the end; both are "-" in every film made before the
-// game that writes them, and aren't kept yet.
+// game that writes them (3.08 Patch 2). offline, unquoted, is offline practice.
 FilmFacts parseFilmFacts(const QStringList &film, const QStringList &roster) {
-    static const QRegularExpression filmRe(R"re(^film (.+) length ([\d.]+) version (\S+) recorded (\S+) cut ([01]) terrain (\S+) arena (?:"[^"]*"|\S+) recorder (\d+|-) "(.*)"(?: killfeed (?:on|off|-))?$)re"),
+    static const QRegularExpression filmRe(R"re(^film (.+) length ([\d.]+) version (\S+) recorded (\S+) cut ([01]) terrain (\S+) arena (?:"([^"]*)"|(\S+)) recorder (\d+|-) "(.*)"(?: killfeed (on|off|-))?$)re"),
         playerRe(R"re(^player (\d+) "(.*)" country (\S+) plane "(.*)" first ([\d.]+) last ([\d.]+) squad "(.*)"( recorder)?$)re");
     FilmFacts f;
     const auto m = filmRe.match(film.value(0));
     if (!m.hasMatch()) return f;
     auto known = [](const QString &v) { return v == "-" ? QString() : v; };
     f.ok = true; f.version = known(m.captured(3)); f.recorded = known(m.captured(4)); f.cut = m.captured(5) == "1";
-    f.terrain = known(m.captured(6)); f.recorderId = m.captured(7) == "-" ? -1 : m.captured(7).toInt(); f.recorder = known(m.captured(8));
+    f.terrain = known(m.captured(6)); f.recorderId = m.captured(9) == "-" ? -1 : m.captured(9).toInt(); f.recorder = known(m.captured(10));
+    f.arena = m.captured(8) == "offline" ? QString(Library::Offline) : m.captured(7);
+    f.killFeed = m.captured(11) == "on" ? 1 : m.captured(11) == "off" ? 0 : -1;
     for (const QString &line : roster) {
         const auto p = playerRe.match(line);
         if (p.hasMatch()) f.roster << RosterLine{p.captured(1).toInt(), p.captured(2), known(p.captured(3)), p.captured(4), p.captured(7).simplified(),
@@ -242,9 +259,10 @@ bool Library::storeFacts(qint64 film, const FilmFacts &f) {
     QSqlQuery q(db);
     q.prepare("DELETE FROM roster WHERE film_id = ?"); q.addBindValue(film); q.exec();
     q.prepare("UPDATE films SET film_time = ?, cut = ?, terrain = ?, game_version = ?, recorder_id = ?, recorder = COALESCE(?, recorder),"
-              " facts_at = ? WHERE id = ?");
+              " arena = ?, kill_feed = ?, facts_at = ? WHERE id = ?");
     q.addBindValue(orNullStr(f.recorded)); q.addBindValue(f.cut ? 1 : 0); q.addBindValue(orNullStr(f.terrain));
     q.addBindValue(orNullStr(f.version)); q.addBindValue(orNullInt(f.recorderId)); q.addBindValue(orNullStr(f.recorder));
+    q.addBindValue(orNullStr(f.arena)); q.addBindValue(orNullInt(f.killFeed));
     q.addBindValue(now()); q.addBindValue(film);
     if (!q.exec()) { db.rollback(); return false; }
     q.prepare("INSERT INTO roster (film_id, pilot_id, pilot, country, aircraft, first, last, squad, is_recorder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -278,6 +296,12 @@ QHash<qint64, QJsonObject> Library::marks(const QStringList &pilots, qint64 film
 
 QStringList Library::maps() const {
     QStringList out; QSqlQuery q("SELECT DISTINCT terrain FROM films WHERE terrain IS NOT NULL ORDER BY terrain COLLATE NOCASE", QSqlDatabase::database(m_conn));
+    while (q.next()) out << q.value(0).toString();
+    return out;
+}
+
+QStringList Library::arenas() const {
+    QStringList out; QSqlQuery q("SELECT DISTINCT arena FROM films WHERE arena IS NOT NULL ORDER BY arena COLLATE NOCASE", QSqlDatabase::database(m_conn));
     while (q.next()) out << q.value(0).toString();
     return out;
 }
@@ -396,10 +420,15 @@ int Library::forgetMissing(const QStringList &seenPaths, const QStringList &unde
     return int(gone.size());
 }
 
-// A kill message of the film's own that names its killer: the kill feed was on, so not a special event arena.
-const char *NamedKill = "(SELECT 1 FROM events WHERE film_id = m.id AND kind = 'kill' AND actor <> '-' AND source IS NULL)";
-// One with its killer hidden: certainly a special event. A film with neither may be one, or just had no kills in it.
-const char *HiddenKill = "(SELECT 1 FROM events WHERE film_id = m.id AND kind = 'kill' AND actor = '-' AND source IS NULL)";
+// Is it a special event film? One from 3.08 Patch 2 on says so itself (kill_feed off), and offline is never one. An older one
+// is judged by its own kill messages (not those filled in from an event log): one naming its killer means the feed was on.
+#define FEED_KNOWN "(m.kill_feed IS NOT NULL OR COALESCE(m.arena, '') = 'Offline')"
+const char *EventFilm = "(CASE WHEN " FEED_KNOWN " THEN COALESCE(m.kill_feed, 1) = 0 ELSE NOT EXISTS"
+    " (SELECT 1 FROM events WHERE film_id = m.id AND kind = 'kill' AND actor <> '-' AND source IS NULL) END)";
+// Certainly one: the feed was off, or an older film has a kill with its killer hidden. An older film with neither kind of
+// kill message may be one, or just had no kills in it.
+const char *SurelyEvent = "(CASE WHEN " FEED_KNOWN " THEN COALESCE(m.kill_feed, 1) = 0 ELSE EXISTS"
+    " (SELECT 1 FROM events WHERE film_id = m.id AND kind = 'kill' AND actor = '-' AND source IS NULL) END)";
 
 // Its kills by whoever recorded it: the only ones a film has the hits for.
 const char *OwnKill = "e.kind = 'kill' AND e.actor <> '-' AND (e.actor_id = m.recorder_id OR LOWER(e.actor) = LOWER(m.recorder))";
@@ -411,9 +440,9 @@ QJsonObject Library::counts() const {
                 " (SELECT COUNT(*) FROM files WHERE error IS NOT NULL), (SELECT COUNT(*) FROM events),"
                 " (SELECT COUNT(*) FROM events WHERE kind = 'kill'), (SELECT COUNT(*) FROM films WHERE deep_at IS NOT NULL),"
                 " (SELECT COUNT(*) FROM films WHERE facts_at IS NULL),"
-                " (SELECT COUNT(*) FROM films m WHERE m.event_id IS NULL AND NOT EXISTS %1 AND EXISTS %2),"
+                " (SELECT COUNT(*) FROM films m WHERE m.event_id IS NULL AND %1 AND %2),"
                 " (SELECT COUNT(*) FROM films m WHERE COALESCE(m.map_missing, 0) = 0 AND %3), (SELECT COUNT(*) FROM kill_shot),"
-                " (SELECT COUNT(*) FROM films m WHERE m.map_missing = 1 AND %3), (SELECT COUNT(DISTINCT m.terrain) FROM films m WHERE m.map_missing = 1 AND %3)").arg(NamedKill, HiddenKill, QString(ShotsToDo).arg(OwnKill)),
+                " (SELECT COUNT(*) FROM films m WHERE m.map_missing = 1 AND %3), (SELECT COUNT(DISTINCT m.terrain) FROM films m WHERE m.map_missing = 1 AND %3)").arg(EventFilm, SurelyEvent, QString(ShotsToDo).arg(OwnKill)),
                 QSqlDatabase::database(m_conn));
     if (!q.next()) return {};
     QSqlQuery u(QSqlDatabase::database(m_conn));          // films not read at all for want of a terrain file
@@ -428,9 +457,10 @@ QJsonObject Library::counts() const {
 // What a film row's date is: recorded (the film's own start, or a matched event's), cut (when the cut was made), or
 // file (only the file's date is known: a copied film may carry the date it was copied).
 static const char *DateIs = "CASE WHEN m.recorded_at IS NOT NULL THEN 'recorded' WHEN m.film_time IS NULL THEN 'file' WHEN m.cut = 1 THEN 'cut' ELSE 'recorded' END";
-// Its map filter.
-static void mapFilter(const QJsonObject &f, QStringList &where, QVariantList &binds) {
+// Its map and arena filters.
+static void placeFilter(const QJsonObject &f, QStringList &where, QVariantList &binds) {
     if (const QString t = f["map"].toString().trimmed(); !t.isEmpty()) { where << "m.terrain = ? COLLATE NOCASE"; binds << t; }
+    if (const QString a = f["arena"].toString().trimmed(); !a.isEmpty()) { where << "m.arena = ? COLLATE NOCASE"; binds << a; }
 }
 // The film's path for playing: the most recently seen place it is still recorded at.
 static const char *PathOf = "(SELECT path FROM files WHERE film_id = m.id AND error IS NULL ORDER BY seen_at DESC LIMIT 1)";
@@ -466,7 +496,7 @@ QJsonArray Library::search(const QJsonObject &f, QString *error) const {
     if (!kinds.isEmpty()) where << "e.kind IN (" + kinds.join(",") + ")";
     if (const QString from = dayStart(f["from"].toString()); !from.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) >= ?"; binds << from; }
     if (const QString to = dayStart(f["to"].toString(), 1); !to.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) < ?"; binds << to; }
-    mapFilter(f, where, binds);
+    placeFilter(f, where, binds);
     const int limit = qBound(1, f["limit"].toInt(500), 5000);
     // Near me (needs the deep pass): kills in the film within maxDistance feet of the recorder (default 10,000); other kinds as they are.
     if (f["nearOnly"].toBool()) {
@@ -522,7 +552,7 @@ static int killsShown(const QJsonObject &sortie) { return qMax(sortie["victories
 // Rows (newest first) put in another order, then cut to the limit. What a row doesn't have goes last, whichever way round;
 // rows that are equal stay newest first. desc: by default the way a player would want it (most, longest, newest; A to Z).
 static QJsonArray sorted(QVector<QJsonObject> rows, const QString &key, const QJsonObject &f, int limit) {
-    static const QStringList words{"map", "aircraft", "recorder", "type", "version", "file"};
+    static const QStringList words{"map", "arena", "aircraft", "recorder", "type", "version", "file"};
     static const QHash<QString, QString> fields{{"date", "fileTime"}, {"kills", "myKills"}, {"best", "myBest"}, {"sorties", "mySorties"}};
     const bool text = words.contains(key), desc = f["desc"].toBool(!text);
     if (key != "date" || !desc) {
@@ -556,7 +586,7 @@ QJsonArray Library::films(const QJsonObject &f) const {
         binds << "%" + QString(w).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
     if (const QString r = f["recorder"].toString().trimmed(); !r.isEmpty()) { where << "m.recorder = ? COLLATE NOCASE"; binds << r; }
-    mapFilter(f, where, binds);
+    placeFilter(f, where, binds);
     const QString pilot = f["pilot"].toString().trimmed(), plane = f["aircraft"].toString().trimmed();
     if (!pilot.isEmpty() || !plane.isEmpty()) {
         // One roster line must fit both: that pilot in that aircraft. No pilot: the one who recorded the film.
@@ -571,7 +601,7 @@ QJsonArray Library::films(const QJsonObject &f) const {
     }
     if (const QString t = f["type"].toString(); t == "cut" || t == "full") { where << "m.cut = ?"; binds << (t == "cut" ? 1 : 0); }
     if (f["eventFilms"].toString() == "unknown")   // special event films nobody has said which frame they are
-        where << QString("m.event_id IS NULL AND NOT EXISTS %1").arg(NamedKill);
+        where << QString("m.event_id IS NULL AND %1").arg(EventFilm);
     if (const QString from = dayStart(f["from"].toString()); !from.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) >= ?"; binds << from; }
     if (const QString to = dayStart(f["to"].toString(), 1); !to.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) < ?"; binds << to; }
     const int limit = qBound(1, f["limit"].toInt(500), 100000);
@@ -593,13 +623,13 @@ QJsonArray Library::films(const QJsonObject &f) const {
                       " (SELECT COUNT(*) FROM files WHERE film_id = m.id AND error IS NULL), m.recorder, m.deep_at IS NOT NULL,"
                       " (SELECT COUNT(*) FROM kill_near WHERE film_id = m.id AND in_film = 1), m.event_id,"
                       " (SELECT title FROM event_frames WHERE source_id = m.event_id),"
-                      " NOT EXISTS %4, m.recorded_at, m.terrain, m.game_version, m.cut, m.film_time, %5, m.facts_at IS NOT NULL,"
+                      " %4, m.recorded_at, m.terrain, m.game_version, m.cut, m.film_time, %5, m.facts_at IS NOT NULL,"
                       // what whoever recorded it flew, in order, each once
                       " (SELECT GROUP_CONCAT(aircraft, ', ') FROM (SELECT aircraft FROM roster WHERE film_id = m.id AND is_recorder = 1"
                       "   AND aircraft NOT IN " NOT_FLOWN " GROUP BY aircraft ORDER BY MIN(first))),"
-                      " (SELECT COUNT(DISTINCT pilot) FROM roster WHERE film_id = m.id), EXISTS %6"
+                      " (SELECT COUNT(DISTINCT pilot) FROM roster WHERE film_id = m.id), %6, m.arena"
                       " FROM films m WHERE %2 ORDER BY COALESCE(m.recorded_at, m.film_time, m.file_time) DESC LIMIT %3").arg(PathOf, where.join(" AND ")).arg(sort == "date" && f["desc"].toBool(true) ? limit : -1)   // another order: all of them, sorted below
-                 .arg(NamedKill, DateIs, HiddenKill));
+                 .arg(EventFilm, DateIs, SurelyEvent));
     for (const QVariant &b : binds) q.addBindValue(b);
     QVector<QJsonObject> rows;
     if (!q.exec()) return {};
@@ -612,6 +642,7 @@ QJsonArray Library::films(const QJsonObject &f) const {
                       {"version", q.value(15).toString()}, {"aircraft", q.value(20).toString()}, {"pilots", q.value(21).toInt()},
                       {"facts", q.value(19).toBool()}, {"killersHidden", q.value(12).toBool() && q.value(22).toBool()}};
         if (!q.value(16).isNull()) o["cut"] = q.value(16).toBool();
+        if (!q.value(23).isNull()) o["arena"] = q.value(23).toString();
         if (!q.value(17).isNull()) o["filmTime"] = q.value(17).toString();
         // event: the special event frame the player confirmed (0: none of them); recordedAt: the film's real start, UTC
         if (!q.value(10).isNull()) o["event"] = q.value(10).toLongLong();
@@ -655,7 +686,7 @@ QJsonArray Library::sorties(const QJsonObject &f, QString *error) const {
     if (const QString o = f["outcome"].toString().trimmed(); !o.isEmpty()) { where << "l.outcome = ?"; binds << o; }
     if (const QString from = dayStart(f["from"].toString()); !from.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) >= ?"; binds << from; }
     if (const QString to = dayStart(f["to"].toString(), 1); !to.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) < ?"; binds << to; }
-    mapFilter(f, where, binds);
+    placeFilter(f, where, binds);
     const int limit = qBound(1, f["limit"].toInt(200), 1000000);
     const QString sort = f["sort"].toString("date");
     const int most = minKills > 0 || sort != "date" || !f["desc"].toBool(true) ? -1 : limit;   // -1: SQLite's "no limit"
@@ -718,7 +749,7 @@ QJsonArray Library::sorties(const QJsonObject &f, QString *error) const {
         QString dates; QVariantList db2;
         if (const QString from = dayStart(f["from"].toString()); !from.isEmpty()) { dates += " AND COALESCE(m.recorded_at, m.film_time, m.file_time) >= ?"; db2 << from; }
         if (const QString to = dayStart(f["to"].toString(), 1); !to.isEmpty()) { dates += " AND COALESCE(m.recorded_at, m.film_time, m.file_time) < ?"; db2 << to; }
-        if (const QString t = f["map"].toString().trimmed(); !t.isEmpty()) { dates += " AND m.terrain = ? COLLATE NOCASE"; db2 << t; }
+        QStringList place; placeFilter(f, place, db2); for (const QString &w : place) dates += " AND " + w;
         QSqlQuery fl(db);
         fl.prepare("SELECT aircraft FROM roster WHERE film_id = ? AND pilot = ? COLLATE NOCASE AND aircraft NOT IN " NOT_FLOWN
                    " AND first <= ? AND last >= ? ORDER BY last DESC LIMIT 1");
@@ -776,7 +807,7 @@ QJsonArray Library::sorties(const QJsonObject &f, QString *error) const {
     });
     // No kills in a film that is or may be a special event not matched to its event: not known, rather than none (as in films()).
     QSet<qint64> hidden;
-    QSqlQuery h(QString("SELECT m.id FROM films m WHERE NOT EXISTS %1 AND (m.event_id IS NULL OR (m.event_id = 0 AND EXISTS %2))").arg(NamedKill, HiddenKill), db);
+    QSqlQuery h(QString("SELECT m.id FROM films m WHERE %1 AND (m.event_id IS NULL OR (m.event_id = 0 AND %2))").arg(EventFilm, SurelyEvent), db);
     while (h.next()) hidden << h.value(0).toLongLong();
     for (QJsonObject &o : rows) if (killsShown(o) == 0 && hidden.contains(o["film"].toInteger())) o["killsKnown"] = false;
     return sorted(rows, sort, f, limit);
@@ -973,10 +1004,8 @@ bool Library::deepDone(qint64 film) const {
 // ---- special events (event_match.h) ----
 bool Library::eventFilm(qint64 film) const {
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    // A special event arena runs with the kill feed off: its films show kills with the killer hidden, or none at all.
-    // A kill message naming its killer (the film's own, not one filled in from an event log) means the feed was on.
-    q.prepare("SELECT 1 FROM events WHERE film_id = ? AND kind = 'kill' AND actor <> '-' AND source IS NULL LIMIT 1"); q.addBindValue(film);
-    return q.exec() && !q.next();
+    q.prepare(QString("SELECT %1 FROM films m WHERE m.id = ?").arg(EventFilm)); q.addBindValue(film);
+    return q.exec() && q.next() && q.value(0).toBool();
 }
 
 QVector<Anchor> Library::anchorsOf(qint64 film) const {
@@ -1002,7 +1031,7 @@ QVector<Anchor> Library::anchorsOf(qint64 film) const {
 QJsonObject Library::filmInfo(qint64 film) const {
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare("SELECT m.file_time, m.length, m.recorder, m.event_id, m.recorded_at, f.title, m.film_time, m.cut, m.terrain, m.game_version, " + QString(DateIs) + ","
-              " COALESCE(m.recorded_at, m.film_time, m.file_time), m.facts_at IS NOT NULL, NOT EXISTS " + QString(NamedKill) + ", EXISTS " + HiddenKill + " FROM films m"
+              " COALESCE(m.recorded_at, m.film_time, m.file_time), m.facts_at IS NOT NULL, " + QString(EventFilm) + ", " + SurelyEvent + ", m.arena FROM films m"
               " LEFT JOIN event_frames f ON f.source_id = m.event_id WHERE m.id = ?"); q.addBindValue(film);
     if (!q.exec() || !q.next()) return {};
     QJsonObject o{{"film", film}, {"fileTime", q.value(0).toString()}, {"length", q.value(1).toDouble()}, {"path", pathOfFilm(film)}};
@@ -1012,6 +1041,7 @@ QJsonObject Library::filmInfo(qint64 film) const {
     if (!q.value(5).isNull()) o["eventTitle"] = q.value(5).toString();
     if (!q.value(6).isNull()) o["filmTime"] = q.value(6).toString();
     if (!q.value(7).isNull()) o["cut"] = q.value(7).toBool();
+    if (!q.value(15).isNull()) o["arena"] = q.value(15).toString();
     o["map"] = q.value(8).toString(); o["version"] = q.value(9).toString();
     o["dateIs"] = q.value(10).toString(); o["date"] = localTime(q.value(11).toString()); o["facts"] = q.value(12).toBool();
     o["eventFilm"] = q.value(13).toBool(); o["killersHidden"] = q.value(13).toBool() && q.value(14).toBool();
