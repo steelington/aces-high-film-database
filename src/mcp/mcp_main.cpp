@@ -367,7 +367,7 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
             if (f.contains("mySorties")) o["my_sorties"] = f["mySorties"];
             if (f["deep"].toBool()) o["kills_in_film"] = f["killsInFilm"];
             if (!f["recorder"].toString().isEmpty()) o["recorder"] = f["recorder"];
-            o["special_event_film"] = f["killersHidden"].toBool() ? QJsonValue(true) : f["eventFilm"].toBool() ? QJsonValue("possibly: it has no kill messages") : QJsonValue(false);
+            o["special_event_film"] = f["killersHidden"].toBool() ? QJsonValue(true) : f["eventFilm"].toBool() ? QJsonValue("possibly: a special events arena, or no kill messages") : QJsonValue(false);
             if (f.contains("event")) { o["event"] = f["event"]; if (f.contains("eventTitle")) o["event_title"] = f["eventTitle"]; }
             if (f.contains("recordedAt")) { o["recorded_at_utc"] = f["recordedAt"]; }
             out.append(o);

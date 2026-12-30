@@ -100,7 +100,7 @@ public:
     QVector<KillRef> killsOf(qint64 film) const;
     bool storeDeep(qint64 film, const DeepResult &r);
     QStringList myNames() const;
-    // Special events (event_match.h). eventFilm: recorded with the kill feed off; for a film that doesn't say, one with no
+    // Special events (event_match.h). eventFilm: recorded in a special events arena or with the kill feed off; for a film that doesn't say, one with no
     // kill message naming its killer. frames: aceshigh.events' list, kept;
     // frameLog: a frame's API reply, fetched once. setFilmEvent: the frame the player confirmed (0 = none of them) with
     // its log on the film's clock; clearFilmEvent undoes it.

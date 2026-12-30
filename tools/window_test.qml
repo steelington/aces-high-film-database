@@ -105,6 +105,8 @@ Item {
             press("Films"); press("What happened"); verify(shows("it hides who shot whom"), "says why his kills are missing"); press("Match event..."); wait(300)
             verify(every(win.contentItem.parent, []).filter(k => k.text !== undefined && String(k.text).indexOf("Pick the event this film is from") >= 0).length, "the event window says what it is for")
             compare(root.core.calls.filter(c => c.method === "eventConfirm").length, 0, "nothing is matched without him")
+            root.core.answered("eventSuggest", {frames: [], from: "2026-12-30", to: "2027-01-01", moments: 3}, "")
+            verify(every(win.contentItem.parent, []).filter(k => k.text !== undefined && String(k.text).indexOf("press Look again later") >= 0).length, "no log yet: says to look again later")
             open({counts: {films: 1, eventsUnmatched: 97}}); root.core.replies = Object.assign({}, root.core.replies, {sorties: {sorties: []}})
             press("Search"); verify(shows("97 special event films hide who shot whom"), "nothing found: says the kills may be in those")
         }

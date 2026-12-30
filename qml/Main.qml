@@ -98,6 +98,8 @@ ApplicationWindow {
     function sortFilms(key, down) { sortKey = key; sortDown = down; filmSort.currentIndex = filmSorts.findIndex(s => s.key === key && s.down === down); search() }
     // His kills in it aren't known: a special event, or maybe one, not matched yet (as the library's killsKnown).
     function killsHidden(f) { return !((f.marks || {}).kills || []).length && !!f.eventFilm && (f.event === undefined || f.event === 0 && !!f.killersHidden) }
+    // Why it may be an event, when it isn't sure that it hides who shot whom.
+    function maybeEvent(f) { return (f.arena || "").indexOf("Special Events") === 0 ? "This film is from a special events arena." : "This film has no kill messages." }
     function filmFacts(f) {
         const p = [dateOf(f) ? (f.dateIs === "cut" ? "Cut " : f.dateIs === "file" ? "File dated " : "Recorded ") + niceDate(f.date) : ""]
         if (f.map) p.push(mapName(f.map))
@@ -271,7 +273,7 @@ ApplicationWindow {
             if (tag === "setup") win.problem = ""
             if (tag === "eventSuggest") { eventDialog.busy = false; eventDialog.frames = error ? [] : result.frames; eventDialog.note = error || (result.frames.length
                     ? result.frames.length + " frames from " + niceDate(result.from) + " to " + niceDate(result.to) + ", best first. " + result.moments + " moments in the film to line up."
-                    : "No event frames between " + niceDate(result.from) + " and " + niceDate(result.to) + ": try other dates.") }
+                    : "No events between " + niceDate(result.from) + " and " + niceDate(result.to) + " with a log on aceshigh.events. If you flew it in the last few days, its log may not be there yet: press Look again later. Otherwise try other dates.") }
             if ((tag === "eventConfirm" || tag === "eventClear") && !error) { eventDialog.close(); if (oneFilm) timeline(timelineOf); else search() }
             if (tag === "eventConfirm" && error) { eventDialog.busy = false; eventDialog.note = error }
         }
@@ -517,7 +519,7 @@ ApplicationWindow {
                 // An event film's page, before it is matched: why no kills of his are here, and the way to them.
                 RowLayout {
                     visible: mode === "timeline" && !!film.eventFilm && film.event === undefined; spacing: 10
-                    Label { color: theme.amber; text: film.killersHidden ? "A special event: it hides who shot whom, so your kills aren't shown yet." : "This film has no kill messages. If it was a special event, match it to fill in the kills." }
+                    Label { color: theme.amber; text: film.killersHidden ? "A special event: it hides who shot whom, so your kills aren't shown yet." : maybeEvent(film) + " If it was a special event, match it to fill in the kills." }
                     Go { text: "Match event..."; onClicked: eventDialog.ask(film) }
                 }
                 RowLayout {
@@ -582,7 +584,7 @@ ApplicationWindow {
                                     ToolTip.visible: over.hovered && (truncated || text === "not known" || modelData.key === "file" || (modelData.key === "date" && row.dateIs !== "recorded")); ToolTip.delay: 400
                                     ToolTip.text: modelData.key === "file" ? row.path + "\n" + filmLine(row)
                                         : modelData.key === "date" && row.dateIs === "cut" ? "When this clip was cut. The fight is older."
-                                        : text === "not known" ? (row.killersHidden ? "A special event hides who shot whom." : "This film has no kill messages: it may be a special event.") + " Press Match event... to fill in your kills."
+                                        : text === "not known" ? (row.killersHidden ? "A special event hides who shot whom." : maybeEvent(row) + " It may be a special event.") + " Press Match event... to fill in your kills."
                                         : modelData.key === "date" && row.dateIs === "file" ? "The file's own date: a copied film may show when it was copied." : text
                                 }
                             }
@@ -591,7 +593,7 @@ ApplicationWindow {
                                 Item { Layout.fillWidth: true }
                                 Button { text: modelData.event === undefined ? "Match event..." : modelData.event ? "Event matched" : "No event"; visible: mode === "films" && !!modelData.eventFilm; implicitHeight: 30; font.pixelSize: 14; leftPadding: 8; rightPadding: 8
                                          ToolTip.visible: hovered; ToolTip.text: modelData.eventTitle || modelData.killersHidden ? "A special event hides who shot whom. Match this film to its event on aceshigh.events to fill in the kills."
-                                                     : "This film has no kill messages. If it was a special event, match it to its event on aceshigh.events to fill in the kills."
+                                                     : maybeEvent(modelData) + " If it was a special event, match it to its event on aceshigh.events to fill in the kills."
                                          onClicked: eventDialog.ask(modelData) }
                                 Button { text: "What happened"; implicitHeight: 30; font.pixelSize: 14; leftPadding: 8; rightPadding: 8; enabled: !!modelData.path; onClicked: timeline(modelData.path, pilot.text.trim() || squad.text.trim() ? "roster" : "mine") }
                                 Button { text: "Play"; implicitHeight: 30; implicitWidth: 56; font.pixelSize: 14; font.bold: true; enabled: !!modelData.path; onClicked: play(modelData.path, 0) }

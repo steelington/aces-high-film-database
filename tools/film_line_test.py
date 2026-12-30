@@ -10,6 +10,7 @@ HEAD = "length 60.0 version 3.08.2 recorded 2026-12-25T18:59:22Z cut 0 terrain c
 ENDS = {"old.ahf": 'arena - recorder 7 "Pilot One"', "none.ahf": 'arena - recorder 7 "Pilot One" killfeed -',
         "offline.ahf": 'arena offline recorder 7 "Pilot One" killfeed on', "named.ahf": 'arena "Special Events 2" recorder 7 "Pilot One" killfeed off',
         "noid.ahf": 'arena "Late War" recorder - "-" killfeed on', "tricky.ahf": 'arena "The recorder 9 Arena" recorder 7 "Pilot One" killfeed off',
+        "seaon.ahf": 'arena "Special Events1 Arena" recorder 7 "Pilot One" killfeed on', "seaold.ahf": 'arena "Special Events1 Arena" recorder - "" killfeed -',
         "offline2.ahf": 'arena offline recorder 7 "Pilot One" killfeed -',
         "broken.ahf": 'arena "Late War" recorder 7 "Pilot One" killfeed maybe'}
 for i, n in enumerate(ENDS): open(os.path.join(films, n), "wb").write(b"stand-in %d" % i * 50)
@@ -53,20 +54,20 @@ try:
     got = {os.path.basename(f["path"].replace("\\", "/")): f for f in call("films", limit=50)["result"]["films"]}
     for n, line in ENDS.items():
         if n == "broken.ahf": check(n not in got, "a line in no known form is refused, not half read"); continue
-        f = got.get(n, {}); want = "" if n == "noid.ahf" else "Pilot One"
+        f = got.get(n, {}); want = "" if n in ("noid.ahf", "seaold.ahf") else "Pilot One"
         check((f.get("map"), f.get("version"), f.get("recorder") or "") == ("craterma", "3.08.2", want), "read: %s -> %s" % (line, {k: f.get(k) for k in ("map", "version", "recorder")}))
     # What it says of the arena and the kill feed: (arena, a special event film, certainly one). None of these films has a kill message.
     KEPT = {"old.ahf": (None, True, False), "none.ahf": (None, True, False), "offline.ahf": ("Offline", False, False), "named.ahf": ("Special Events 2", True, True),
-            "noid.ahf": ("Late War", False, False), "tricky.ahf": ("The recorder 9 Arena", True, True), "offline2.ahf": ("Offline", False, False)}
+            "noid.ahf": ("Late War", False, False), "tricky.ahf": ("The recorder 9 Arena", True, True), "offline2.ahf": ("Offline", False, False), "seaon.ahf": ("Special Events1 Arena", True, False), "seaold.ahf": ("Special Events1 Arena", True, True)}
     def kept(): return {os.path.basename(f["path"].replace("\\", "/")): (f.get("arena"), f["eventFilm"], f["killersHidden"]) for f in call("films", limit=50)["result"]["films"]}
     for n, w in KEPT.items(): check(kept().get(n) == w, "kept: %s -> %s" % (n, kept().get(n)))
     st = call("status")["result"]
-    check(st["arenas"] == ["Late War", "Offline", "Special Events 2", "The recorder 9 Arena"] and st["counts"]["eventsUnmatched"] == 2, "the library's arenas, and 2 certain special events: %s" % st["arenas"])
+    check(st["arenas"] == ["Late War", "Offline", "Special Events 2", "Special Events1 Arena", "The recorder 9 Arena"] and st["counts"]["eventsUnmatched"] == 3, "the library's arenas, and 3 certain special events: %s" % st["arenas"])
     names = lambda **p: sorted(os.path.basename(f["path"].replace("\\", "/")) for f in call("films", limit=50, **p)["result"]["films"])
     check(names(arena="late war") == ["noid.ahf"] and names(arena="Nowhere") == [], "films by arena, any case")
     by = [f.get("arena") for f in call("films", limit=50, sort="arena")["result"]["films"]]
-    check(by[:5] == ["Late War", "Offline", "Offline", "Special Events 2", "The recorder 9 Arena"] and not any(by[5:]), "sorted by arena, unknown last")
-    check(sorted(names(eventFilms="unknown")) == ["named.ahf", "none.ahf", "old.ahf", "tricky.ahf"], "still to match: feed off, or an older film without kill messages")
+    check(by[:7] == ["Late War", "Offline", "Offline", "Special Events 2", "Special Events1 Arena", "Special Events1 Arena", "The recorder 9 Arena"] and not any(by[7:]), "sorted by arena, unknown last")
+    check(sorted(names(eventFilms="unknown")) == ["named.ahf", "none.ahf", "old.ahf", "seaold.ahf", "seaon.ahf", "tricky.ahf"], "still to match: a special events arena, feed off, or an older film without kill messages")
     r = call("eventSuggest", film=got["noid.ahf"]["film"]); check(not r["ok"] and "kill feed on" in r["error"], "a film with the feed on has no event to match: " + r.get("error", "")[:50])
     q = {"sorties": call("sorties", everyone=True, arena="Late War"), "mine": call("sorties", pilot="Pilot One", arena="Late War"), "moments": call("search", arena="Late War")}
     check(all(x["ok"] for x in q.values()), "sorties and moments take the arena too")

@@ -71,8 +71,12 @@ In FSO, scenarios and other special events the game hides who shot whom, so thos
 AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.events)**:
 
 1. On the **Films** tab, press **Match event...** beside the film.
-2. Check the dates and press **Look**. The most likely events come first: press **This one** on yours.
+2. Check the dates and press **Look**. AHDB looks up the events flown around then, most likely first: press **This one** on
+   yours.
 3. It downloads that event's log, lines it up with your film, and fills in every kill with who shot whom.
+
+**Just flown it?** An event's log can take a while to reach aceshigh.events. If yours isn't listed, close the window and press
+**Look** again later. AHDB checks for new logs each time.
 
 Now the film has its strip and its timeline, and your FSO kills turn up in your sorties and searches like any others. AHDB
 only reads the site: your films and names aren't sent.

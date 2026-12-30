@@ -56,7 +56,7 @@ private:
     std::shared_ptr<std::function<void(int)>> m_keep, m_keepLogs;
     bool callEvents(const QString &method, const QJsonObject &params, Done done);   // core_events.cpp
     void fetchJson(const QString &path, std::function<void(const QJsonObject &, const QString &)> done);
-    void ensureFrames(std::function<void(const QString &)> done);
+    void ensureFrames(std::function<void(const QString &)> done, int maxAge = 86400);   // maxAge: how old the kept list may be, seconds
     void withFrameLogs(const QList<qint64> &ids, std::function<void(const QString &)> done);
     static QString tooOld();
     bool viewerTooOld() const { return m_link.protocol() > 0 && m_link.protocol() < NeedsProtocol; }   // the last one met

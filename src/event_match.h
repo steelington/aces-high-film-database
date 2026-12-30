@@ -2,7 +2,7 @@
 // Special events (FSO and the like) from aceshigh.events. Their arenas hide who shot whom: a film gets
 // "- shot down Steely" with no killer, and no kill credits. The frame's public log (aceshigh.events/logs/api/event/<id>,
 // US Central time of day) has them. The film can't say which frame it is, so the app SUGGESTS frames and the player confirms one:
-//   - only films recorded with the kill feed off, which a film says from 3.08 Patch 2 on; an older one, only if no kill message
+//   - only films from a special events arena or with the kill feed off, which a film says from 3.08 Patch 2 on; an older one, only if no kill message
 //     names the killer (the main arena always names him: a main-arena film flown at FSO time is never a candidate);
 //   - the recorder must be on the frame's roster (participants);
 //   - the film's own timed moments (deaths, landings, ditchings, bails) must line up with the frame's log at one

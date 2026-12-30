@@ -420,14 +420,16 @@ int Library::forgetMissing(const QStringList &seenPaths, const QStringList &unde
     return int(gone.size());
 }
 
-// Is it a special event film? One from 3.08 Patch 2 on says so itself (kill_feed off), and offline is never one. An older one
-// is judged by its own kill messages (not those filled in from an event log): one naming its killer means the feed was on.
-#define FEED_KNOWN "(m.kill_feed IS NOT NULL OR COALESCE(m.arena, '') = 'Offline')"
-const char *EventFilm = "(CASE WHEN " FEED_KNOWN " THEN COALESCE(m.kill_feed, 1) = 0 ELSE NOT EXISTS"
+// Is it a special event film? One from 3.08 Patch 2 on says so itself: recorded in a special events arena ("Special Events1
+// Arena"; Steely, 31 Dec 2026), or with the kill feed off; offline is never one. An older one is judged by its own kill
+// messages (not those filled in from an event log): one naming its killer means the feed was on.
+#define IS_OFFLINE "COALESCE(m.arena, '') = 'Offline'"
+#define EVENT_ARENA "COALESCE(m.arena, '') LIKE 'Special Events%'"
+const char *EventFilm = "(CASE WHEN " IS_OFFLINE " THEN 0 WHEN " EVENT_ARENA " THEN 1 WHEN m.kill_feed IS NOT NULL THEN m.kill_feed = 0 ELSE NOT EXISTS"
     " (SELECT 1 FROM events WHERE film_id = m.id AND kind = 'kill' AND actor <> '-' AND source IS NULL) END)";
-// Certainly one: the feed was off, or an older film has a kill with its killer hidden. An older film with neither kind of
-// kill message may be one, or just had no kills in it.
-const char *SurelyEvent = "(CASE WHEN " FEED_KNOWN " THEN COALESCE(m.kill_feed, 1) = 0 ELSE EXISTS"
+// Does it certainly hide who shot whom: the feed was off, or an older film has a kill with its killer hidden. An older film
+// with neither kind of kill message may be an event, or just had no kills in it.
+const char *SurelyEvent = "(CASE WHEN " IS_OFFLINE " THEN 0 WHEN m.kill_feed IS NOT NULL THEN m.kill_feed = 0 WHEN " EVENT_ARENA " THEN 1 ELSE EXISTS"
     " (SELECT 1 FROM events WHERE film_id = m.id AND kind = 'kill' AND actor = '-' AND source IS NULL) END)";
 
 // Its kills by whoever recorded it: the only ones a film has the hits for.
@@ -1134,6 +1136,11 @@ bool Library::setFilmEvent(qint64 film, qint64 eventId, const QString &recordedA
                 q.addBindValue(e.actor); q.addBindValue(find.value(0)); if (!q.exec()) return fail(q);
                 continue;
             }
+            // An event flown with the kill feed on: the film has this kill already, with its killer.
+            find.prepare("SELECT 1 FROM events WHERE film_id = ? AND kind = 'kill' AND source IS NULL AND LOWER(actor) = LOWER(?)"
+                         " AND LOWER(target) = LOWER(?) AND ABS(t - ?) < 15 LIMIT 1");
+            find.addBindValue(film); find.addBindValue(e.actor); find.addBindValue(e.target); find.addBindValue(e.t);
+            if (find.exec() && find.next()) continue;
         }
         if (e.kind == "land") {
             // The film's own landing message for him: give it the aircraft, don't add a second one.

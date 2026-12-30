@@ -44,10 +44,9 @@ void Core::fetchJson(const QString &path, std::function<void(const QJsonObject &
     });
 }
 
-void Core::ensureFrames(std::function<void(const QString &)> done) {
-    // The list of frames, refreshed once a day.
+void Core::ensureFrames(std::function<void(const QString &)> done, int maxAge) {
     const QDateTime listed = QDateTime::fromString(m_lib.metaValue("frames_listed_at"), Qt::ISODate);
-    if (listed.isValid() && listed.secsTo(QDateTime::currentDateTimeUtc()) < 86400) { done({}); return; }
+    if (listed.isValid() && listed.secsTo(QDateTime::currentDateTimeUtc()) < maxAge) { done({}); return; }
     auto next = std::make_shared<std::function<void(int)>>();
     std::weak_ptr<std::function<void(int)>> self = next;
     *next = [this, done, self](int i) {
@@ -73,7 +72,8 @@ void Core::withFrameLogs(const QList<qint64> &ids, std::function<void(const QStr
         emit message(QString("Fetching frame %1 from aceshigh.events (%2 of %3)").arg(missing[i]).arg(i + 1).arg(missing.size()));
         fetchJson("/event/" + QString::number(missing[i]), [this, missing, i, done, self](const QJsonObject &r, const QString &e) {
             if (!e.isEmpty()) { done(e); return; }
-            m_lib.storeFrameLog(missing[i], QJsonDocument(r).toJson(QJsonDocument::Compact));
+            if (!r["log"].toArray().isEmpty())   // no log yet: asked again next time
+                m_lib.storeFrameLog(missing[i], QJsonDocument(r).toJson(QJsonDocument::Compact));
             if (auto n = self.lock()) (*n)(i + 1);
         });
     };
@@ -145,6 +145,8 @@ bool Core::callEvents(const QString &method, const QJsonObject &p, Done done) {
                                              : QDateTime::fromString(info["fileTime"].toString(), Qt::ISODate)).date();
     if (!from.isValid()) from = to.isValid() ? to : fileDay.addDays(-1);
     if (!to.isValid()) to = p.contains("from") ? from : fileDay.addDays(1);
+    // A recent event may have been put on the site minutes ago: a fresh list then.
+    const int maxAge = to >= QDate::currentDate().addDays(-30) ? 120 : 86400;
     ensureFrames([=](const QString &e) {
         if (!e.isEmpty()) { fail(e); return; }
         const QJsonArray frames = m_lib.framesBetween(from, to);
@@ -181,6 +183,6 @@ bool Core::callEvents(const QString &method, const QJsonObject &p, Done done) {
             done({{"film", info}, {"from", from.toString(Qt::ISODate)}, {"to", to.toString(Qt::ISODate)}, {"names", QJsonArray::fromStringList(names)},
                   {"moments", int(anchors.size())}, {"frames", arr}}, {});
         });
-    });
+    }, maxAge);
     return true;
 }
