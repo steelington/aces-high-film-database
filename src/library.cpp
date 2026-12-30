@@ -1137,8 +1137,8 @@ void Library::clearFilmEvent(qint64 film) {
 QList<qint64> Library::filmsToMatch() const {
     QList<qint64> out;
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare("SELECT m.id FROM films m WHERE m.event_id IS NULL AND m.cut = 0 AND m.film_time IS NOT NULL AND NOT " IS_OFFLINE
-              " AND (m.kill_feed = 0 OR " EVENT_ARENA ") AND (m.event_tried IS NULL OR (m.event_tried <> 'never' AND m.event_tried < ? AND m.film_time >= ?))"
+    q.prepare("SELECT m.id FROM films m WHERE m.event_id IS NULL AND m.cut = 0 AND m.film_time IS NOT NULL AND " + QString(EventFilm) +
+              " AND (m.event_tried IS NULL OR (m.event_tried <> 'never' AND m.event_tried < ? AND m.film_time >= ?))"
               " ORDER BY m.film_time DESC");
     const QDateTime t = QDateTime::currentDateTimeUtc();
     q.addBindValue(t.addSecs(-3600).toString(Qt::ISODate)); q.addBindValue(t.addDays(-30).toString(Qt::ISODate));

@@ -176,7 +176,7 @@ QStringList Core::methods() const {
 QJsonObject Core::state() const {
     return {{"connected", m_link.connected()}, {"protocol", m_link.protocol()}, {"viewerPath", m_viewerPath},
             {"viewerTooOld", viewerTooOld()}, {"viewerFound", !m_viewerPath.isEmpty() && QFileInfo::exists(m_viewerPath)},
-            {"busy", m_busy}, {"suggestedFolder", suggestedFolder()}, {"maps", QJsonArray::fromStringList(m_maps)}, {"arenas", QJsonArray::fromStringList(m_arenas)}, {"matched", QJsonArray::fromStringList(m_matched)},
+            {"busy", m_busy}, {"suggestedFolder", suggestedFolder()}, {"maps", QJsonArray::fromStringList(m_maps)}, {"arenas", QJsonArray::fromStringList(m_arenas)}, {"matched", QJsonArray::fromStringList(m_matched)}, {"matching", m_matching ? m_matchTotal : 0}, {"matchingDone", m_matchDone},
             {"waiting", m_waiting}, {"folders", QJsonArray::fromStringList(m_lib.folders())}, {"indexing", m_indexer.progress()},
             {"counts", m_counts}, {"db", m_lib.file()}, {"dbError", m_dbError},
             {"questionsDeclined", m_declined}, {"mapsLater", QSettings().value("mapsLater", 0).toInt()}, {"myNames", QJsonArray::fromStringList(m_lib.myNames())},

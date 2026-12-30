@@ -3,12 +3,15 @@
 //                                           startsWith: the frame's log puts the film's start where the film itself does
 //   eventConfirm {film | path, event}       the player's choice (event 0 = none of them): imports the frame's log
 //   eventClear   {film | path}              undo
-//   matchEvents  {}                         the same without asking, for films that say they are from a special event
+//   matchEvents  {}                         the same without asking, where exactly one frame surely fits
 #include "core.h"
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTimeZone>
 #include <QTimer>
 #include <QUrl>
@@ -22,6 +25,34 @@ const int MaxFrames = 24;   // frames looked at for one suggestion: the site ask
 QString apiBase() {
     const QString env = qEnvironmentVariable("AHDB_EVENTS_API");
     return env.isEmpty() ? QStringLiteral("https://aceshigh.events/logs/api") : env;
+}
+
+// Steely's FSOStats app keeps every FSO log in its own database, fetched from the same API. If it is on this PC, a frame it
+// has needn't be asked for again. Only read, never written. Empty: not there, no log, only one side's log (the other may have
+// come since), or a layout this AHDB doesn't know; then the site is asked. As the API's reply, with what parseFrame reads.
+QByteArray fsoStatsLog(qint64 id) {
+    QString file = qEnvironmentVariable("AHDB_FSOSTATS");
+    if (file.isEmpty()) file = qEnvironmentVariable("LOCALAPPDATA") + "/FSOStats/fsostats.db";
+    if (!QFileInfo::exists(file)) return {};
+    QByteArray out;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "fsostats");
+        db.setDatabaseName(file); db.setConnectOptions("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=500");
+        if (db.open()) {
+            QSqlQuery q(db); QJsonObject event; QJsonArray roster, log;
+            q.prepare("SELECT event_date, title FROM events WHERE event_id = ? AND event_type = 'FSO' AND one_sided = 0"); q.addBindValue(id);
+            if (q.exec() && q.next()) event = {{"source_id", id}, {"event_type", "FSO"}, {"event_date", q.value(0).toString()}, {"title", q.value(1).toString()}};
+            q.prepare("SELECT side, squad, pilot FROM participants WHERE event_id = ?"); q.addBindValue(id);
+            if (!event.isEmpty() && q.exec()) while (q.next()) roster.append(QJsonObject{{"side", q.value(0).toString()}, {"squad", q.value(1).toString()}, {"pilot", q.value(2).toString()}});
+            q.prepare("SELECT side, pilot, seq, timestamp, action, raw_text FROM log_entries WHERE event_id = ? ORDER BY side, pilot, seq"); q.addBindValue(id);
+            if (!roster.isEmpty() && q.exec()) while (q.next())
+                log.append(QJsonObject{{"side", q.value(0).toString()}, {"pilot", q.value(1).toString()}, {"seq", q.value(2).toInt()},
+                                       {"time", q.value(3).toString()}, {"action", q.value(4).toString()}, {"text", q.value(5).toString()}});
+            if (!log.isEmpty()) out = QJsonDocument(QJsonObject{{"api", 1}, {"from", "FSOStats"}, {"event", event}, {"participants", roster}, {"log", log}}).toJson(QJsonDocument::Compact);
+        }
+    }
+    QSqlDatabase::removeDatabase("fsostats");
+    return out;
 }
 }
 
@@ -67,7 +98,13 @@ void Core::ensureFrames(std::function<void(const QString &)> done, int maxAge) {
 
 void Core::withFrameLogs(const QList<qint64> &ids, std::function<void(const QString &)> done) {
     QList<qint64> missing;
-    for (qint64 id : ids) if (m_lib.frameLog(id).isEmpty()) missing << id;
+    int local = 0;
+    for (qint64 id : ids) {
+        if (!m_lib.frameLog(id).isEmpty()) continue;
+        const QByteArray log = fsoStatsLog(id);
+        if (log.isEmpty()) missing << id; else { m_lib.storeFrameLog(id, log); ++local; }
+    }
+    if (local) emit message(QString("%1 frame log(s) taken from FSOStats on this PC").arg(local));
     auto next = std::make_shared<std::function<void(int)>>();
     std::weak_ptr<std::function<void(int)>> self = next;
     *next = [this, missing, done, self](int i) {
@@ -100,7 +137,7 @@ void Core::matchEvents(Done done) {
     if (m_matching) { done({}, "AHDB is already matching films to their events."); return; }
     const QList<qint64> films = m_lib.filmsToMatch();
     if (films.isEmpty()) { done({{"looked", 0}, {"matched", QJsonArray()}}, {}); return; }
-    m_matching = true;
+    m_matching = true; m_matchTotal = int(films.size());
     matchNext(films, {}, 0, done);
 }
 
@@ -113,6 +150,7 @@ void Core::matchNext(QList<qint64> films, QJsonArray matched, int looked, Done d
         done({{"looked", looked}, {"matched", matched}}, error);
     };
     if (films.isEmpty()) { end({}); return; }
+    m_matchDone = m_matchTotal - int(films.size()); emit changed();
     const qint64 film = films.takeFirst();
     if (m_lib.filmInfo(film).contains("event")) { matchNext(films, matched, looked, done); return; }   // the player was quicker
     call("eventSuggest", {{"film", film}}, [=](const QJsonObject &r, const QString &error) {

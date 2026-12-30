@@ -70,9 +70,10 @@ On a film's own page the strip is bigger: rest the mouse on a mark to see who it
 In FSO, scenarios and other special events the game hides who shot whom, so those films can't show your kills on their own.
 AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.events)**.
 
-**Films recorded with 3.08 Patch 2 or later are matched to their event by themselves**, when you add them and each time AHDB
-starts, as soon as the event's log is there. If AHDB isn't sure, it leaves the film for you. Older films and clips you match
-once:
+**AHDB matches your films to their events by itself**, old ones too. It does that when you add films and each time it starts,
+as soon as the event's log is there. If you have years of event films, the first time takes a few minutes. If
+you have the [FSOStats](https://github.com/steelington/FSOStats) app too, FSO logs it already has aren't fetched again. If AHDB isn't sure
+about one, it leaves it for you, and clips are always yours to match:
 
 1. On the **Films** tab, press **Match event...** beside the film.
 2. Check the dates and press **Look**. AHDB looks up the events flown around then, most likely first: press **This one** on

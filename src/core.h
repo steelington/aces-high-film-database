@@ -28,7 +28,7 @@ public:
     Q_INVOKABLE QStringList methods() const;
     Q_INVOKABLE void openHelp();        // help/index.html beside the program, in the player's browser
 
-    // core_events.cpp: matches films that say they are from a special event to it, where exactly one event fits. Runs when
+    // core_events.cpp: matches films that are or may be from a special event to it, where exactly one event surely fits. Runs when
     // films have been added and as the program starts; goes online only if there is such a film.
     void matchEvents(Done done = {});
     void checkForUpdate();              // core_update.cpp: once, as the program starts
@@ -57,6 +57,7 @@ private:
     QNetworkAccessManager m_net;
     qint64 m_lastFetch = 0;
     bool m_matching = false;
+    int m_matchTotal = 0, m_matchDone = 0;   // films in this run, and how many of them it has looked at
     QStringList m_matched;              // what matchEvents did, for the window: "film: event"
     void matchNext(QList<qint64> films, QJsonArray matched, int looked, Done done);
     bool callEvents(const QString &method, const QJsonObject &params, Done done);   // core_events.cpp

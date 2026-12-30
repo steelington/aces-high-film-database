@@ -414,6 +414,7 @@ ApplicationWindow {
         Banner { text: win.problem; closes: true; onClosed: win.problem = "" }
         Banner { text: st.waiting ? "The film viewer is asking you something: " + st.waiting + "\nAnswer it in the film viewer's window (it's on the taskbar)." : "" }
         Banner { text: st.busy && !st.waiting ? st.busy : ""; tint: theme.blue }
+        Banner { tint: theme.blue; text: page !== "setup" && (st.matching || 0) > 3 ? "Matching your event films to their events: " + (st.matchingDone || 0) + " of " + st.matching + ". You can carry on using AHDB." : "" }
         Banner { tint: theme.blue; closes: true; onClosed: matchedSeen = matchedCount
                  text: matchedCount <= matchedSeen ? "" : matchedCount - matchedSeen === 1 ? "Matched to its event, with your kills filled in: " + matched[matchedCount - 1]
                        : (matchedCount - matchedSeen) + " films matched to their events, with your kills filled in. The latest: " + matched[matchedCount - 1] }

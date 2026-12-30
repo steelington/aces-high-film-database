@@ -117,6 +117,10 @@ Item {
             compare(root.core.calls.filter(c => c.method === "films").length, n + 1, "the list is read again, once")
             press("\u2715"); verify(!shows("Matched to its event")); state({matched: ["FSO.ahf: Karelia 1944 - Frame 1", "a.ahf: A", "b.ahf: B"]}); verify(shows("2 films matched to their events"))
         }
+        function test_5c_matching_progress() {
+            open(); press("Films"); state({matching: 97, matchingDone: 12}); verify(shows("Matching your event films to their events: 12 of 97"))
+            state({matching: 1, matchingDone: 0}); verify(!shows("Matching your event films"), "a film or two: no line for it"); state({matching: 0})
+        }
         function test_5b_arenas() {
             open(); press("Films"); verify(!shows("Arena"), "no arena box or column until a film says its arena")
             const f = Object.assign({}, film, {arena: "Late War"}); open({arenas: ["Late War", "Offline"]})

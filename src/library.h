@@ -115,8 +115,8 @@ public:
     void storeFrameLog(qint64 id, const QByteArray &json);
     bool setFilmEvent(qint64 film, qint64 eventId, const QString &recordedAt, const QVector<Imported> &events, QString *error = nullptr);
     void clearFilmEvent(qint64 film);
-    // Films AHDB may match to their event by itself (Core::matchEvents): full films that say they are from a special event,
-    // not matched yet. Each is looked at once; one recorded in the last 30 days again an hour later at the earliest, as its
+    // Films AHDB may match to their event by itself (Core::matchEvents): full films that are or may be from a special
+    // event (eventFilm), with their own date, not matched yet. Each is looked at once; one recorded in the last 30 days again an hour later at the earliest, as its
     // log may not have been on the site yet. never: a match the player undid isn't made again.
     QList<qint64> filmsToMatch() const;
     void setEventTried(qint64 film, bool never = false);
