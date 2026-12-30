@@ -3,8 +3,10 @@
 //                                           startsWith: the frame's log puts the film's start where the film itself does
 //   eventConfirm {film | path, event}       the player's choice (event 0 = none of them): imports the frame's log
 //   eventClear   {film | path}              undo
+//   fsoStats     {}, setFsoStats {path?}    the FSOStats database FSO logs are read from: look again; connect, disconnect
 //   matchEvents  {}                         the same without asking, where exactly one frame surely fits
 #include "core.h"
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -27,31 +29,60 @@ QString apiBase() {
     return env.isEmpty() ? QStringLiteral("https://aceshigh.events/logs/api") : env;
 }
 
-// Steely's FSOStats app keeps every FSO log in its own database, fetched from the same API. If it is on this PC, a frame it
-// has needn't be asked for again. Only read, never written. Empty: not there, no log, only one side's log (the other may have
-// come since), or a layout this AHDB doesn't know; then the site is asked. As the API's reply, with what parseFrame reads.
-QByteArray fsoStatsLog(qint64 id) {
-    QString file = qEnvironmentVariable("AHDB_FSOSTATS");
-    if (file.isEmpty()) file = qEnvironmentVariable("LOCALAPPDATA") + "/FSOStats/fsostats.db";
-    if (!QFileInfo::exists(file)) return {};
-    QByteArray out;
+// Steely's FSOStats app keeps every FSO log in its own database, fetched from the same API. A frame it has needn't be asked for
+// again. The file is only read, never written. Used: the frames with both sides' logs (another side's may have come since).
+#define FSO_FRAMES " FROM events e WHERE e.event_type = 'FSO' AND e.one_sided = 0 AND EXISTS (SELECT 1 FROM log_entries l WHERE l.event_id = e.event_id)"
+
+// Where the installed app keeps it.
+QString fsoStatsDefault() {
+    const QString env = qEnvironmentVariable("AHDB_FSOSTATS");
+    return QDir::toNativeSeparators(env.isEmpty() ? qEnvironmentVariable("LOCALAPPDATA") + "/FSOStats/fsostats.db" : env);
+}
+
+bool withFsoStats(const QString &file, const std::function<void(QSqlDatabase &)> &read) {
+    if (file.isEmpty() || !QFileInfo(file).isFile()) return false;
+    bool opened;
     {
         QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "fsostats");
         db.setDatabaseName(file); db.setConnectOptions("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=500");
-        if (db.open()) {
-            QSqlQuery q(db); QJsonObject event; QJsonArray roster, log;
-            q.prepare("SELECT event_date, title FROM events WHERE event_id = ? AND event_type = 'FSO' AND one_sided = 0"); q.addBindValue(id);
-            if (q.exec() && q.next()) event = {{"source_id", id}, {"event_type", "FSO"}, {"event_date", q.value(0).toString()}, {"title", q.value(1).toString()}};
-            q.prepare("SELECT side, squad, pilot FROM participants WHERE event_id = ?"); q.addBindValue(id);
-            if (!event.isEmpty() && q.exec()) while (q.next()) roster.append(QJsonObject{{"side", q.value(0).toString()}, {"squad", q.value(1).toString()}, {"pilot", q.value(2).toString()}});
-            q.prepare("SELECT side, pilot, seq, timestamp, action, raw_text FROM log_entries WHERE event_id = ? ORDER BY side, pilot, seq"); q.addBindValue(id);
-            if (!roster.isEmpty() && q.exec()) while (q.next())
-                log.append(QJsonObject{{"side", q.value(0).toString()}, {"pilot", q.value(1).toString()}, {"seq", q.value(2).toInt()},
-                                       {"time", q.value(3).toString()}, {"action", q.value(4).toString()}, {"text", q.value(5).toString()}});
-            if (!log.isEmpty()) out = QJsonDocument(QJsonObject{{"api", 1}, {"from", "FSOStats"}, {"event", event}, {"participants", roster}, {"log", log}}).toJson(QJsonDocument::Compact);
-        }
+        opened = db.open();
+        if (opened) read(db);
     }
     QSqlDatabase::removeDatabase("fsostats");
+    return opened;
+}
+
+// What is in it: {path, logs, latest} or {path, error}.
+QJsonObject fsoStatsInfo(const QString &file) {
+    QJsonObject o{{"path", file}};
+    if (!QFileInfo(file).isFile()) { o["error"] = "The FSOStats database isn't there: " + file; return o; }
+    QString error = "That isn't an FSOStats database. Choose fsostats.db.";
+    withFsoStats(file, [&](QSqlDatabase &db) {
+        QSqlQuery q(db);
+        if (q.exec("SELECT COUNT(*), MAX(e.event_date)" FSO_FRAMES) && q.next()) {
+            if (q.value(0).toInt() == 0) { error = "That FSOStats database has no FSO logs in it yet. Press Update in FSOStats, then try again."; return; }
+            error.clear(); o["logs"] = q.value(0).toInt(); o["latest"] = q.value(1).toString().left(10);
+        } else if (q.exec("SELECT raw_text FROM log_entries LIMIT 1")) error = "That database is from an older FSOStats. Update FSOStats, start it once, then try again.";
+    });
+    if (!error.isEmpty()) o["error"] = error;
+    return o;
+}
+
+// One frame's log as the API's reply, with what parseFrame reads; empty: ask the site.
+QByteArray fsoStatsLog(const QString &file, qint64 id) {
+    QByteArray out;
+    withFsoStats(file, [&](QSqlDatabase &db) {
+        QSqlQuery q(db); QJsonObject event; QJsonArray roster, log;
+        q.prepare("SELECT e.event_date, e.title" FSO_FRAMES " AND e.event_id = ?"); q.addBindValue(id);
+        if (q.exec() && q.next()) event = {{"source_id", id}, {"event_type", "FSO"}, {"event_date", q.value(0).toString()}, {"title", q.value(1).toString()}};
+        q.prepare("SELECT side, squad, pilot FROM participants WHERE event_id = ?"); q.addBindValue(id);
+        if (!event.isEmpty() && q.exec()) while (q.next()) roster.append(QJsonObject{{"side", q.value(0).toString()}, {"squad", q.value(1).toString()}, {"pilot", q.value(2).toString()}});
+        q.prepare("SELECT side, pilot, seq, timestamp, action, raw_text FROM log_entries WHERE event_id = ? ORDER BY side, pilot, seq"); q.addBindValue(id);
+        if (!roster.isEmpty() && q.exec()) while (q.next())
+            log.append(QJsonObject{{"side", q.value(0).toString()}, {"pilot", q.value(1).toString()}, {"seq", q.value(2).toInt()},
+                                   {"time", q.value(3).toString()}, {"action", q.value(4).toString()}, {"text", q.value(5).toString()}});
+        if (!log.isEmpty()) out = QJsonDocument(QJsonObject{{"api", 1}, {"from", "FSOStats"}, {"event", event}, {"participants", roster}, {"log", log}}).toJson(QJsonDocument::Compact);
+    });
     return out;
 }
 }
@@ -96,12 +127,20 @@ void Core::ensureFrames(std::function<void(const QString &)> done, int maxAge) {
     (*next)(0);
 }
 
+// The library's "fsostats": empty = the installed app's, if there is one; "off" = the player disconnected it; or the file he chose.
+void Core::readFsoStats() {
+    const QString chosen = m_lib.metaValue("fsostats"), installed = fsoStatsDefault();
+    m_fsoStats = chosen == "off" || (chosen.isEmpty() && !QFileInfo(installed).isFile()) ? QJsonObject() : fsoStatsInfo(chosen.isEmpty() ? installed : chosen);
+    const QDir folder = QFileInfo(m_fsoStats.contains("path") ? m_fsoStats["path"].toString() : installed).absoluteDir();
+    if (folder.exists()) m_fsoStats["folder"] = QUrl::fromLocalFile(folder.absolutePath()).toString();   // where the window's browse box starts
+}
+
 void Core::withFrameLogs(const QList<qint64> &ids, std::function<void(const QString &)> done) {
     QList<qint64> missing;
     int local = 0;
     for (qint64 id : ids) {
         if (!m_lib.frameLog(id).isEmpty()) continue;
-        const QByteArray log = fsoStatsLog(id);
+        const QByteArray log = fsoStatsLog(m_fsoStats["path"].toString(), id);
         if (log.isEmpty()) missing << id; else { m_lib.storeFrameLog(id, log); ++local; }
     }
     if (local) emit message(QString("%1 frame log(s) taken from FSOStats on this PC").arg(local));
@@ -174,6 +213,16 @@ void Core::matchNext(QList<qint64> films, QJsonArray matched, int looked, Done d
 }
 
 bool Core::callEvents(const QString &method, const QJsonObject &p, Done done) {
+    if (method == "fsoStats" || method == "setFsoStats") {   // setFsoStats {path}: connect that database; no path: disconnect
+        if (method == "setFsoStats") {
+            QString path = p["path"].toString();
+            if (path.startsWith("file:")) path = QUrl(path).toLocalFile();
+            path = QDir::toNativeSeparators(path);
+            if (!path.isEmpty()) if (const QString e = fsoStatsInfo(path)["error"].toString(); !e.isEmpty()) { done({}, e); return true; }   // what was connected stays
+            m_lib.setMeta("fsostats", path.isEmpty() ? "off" : path);
+        }
+        readFsoStats(); emit changed(); done(m_fsoStats, {}); return true;
+    }
     if (method == "matchEvents") { matchEvents(done); return true; }
     if (method != "eventSuggest" && method != "eventConfirm" && method != "eventClear") return false;
     auto fail = [done](const QString &e) { done({}, e); };

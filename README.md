@@ -72,8 +72,7 @@ AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.even
 
 **AHDB matches your films to their events by itself**, old ones too. It does that when you add films and each time it starts,
 as soon as the event's log is there. If you have years of event films, the first time takes a few minutes. If
-you have the [FSOStats](https://github.com/steelington/FSOStats) app too, FSO logs it already has aren't fetched again. If AHDB isn't sure
-about one, it leaves it for you, and clips are always yours to match:
+AHDB isn't sure about one, it leaves it for you, and clips are always yours to match:
 
 1. On the **Films** tab, press **Match event...** beside the film.
 2. Check the dates and press **Look**. AHDB looks up the events flown around then, most likely first: press **This one** on
@@ -86,6 +85,19 @@ appear after a few days, ask the CM who ran it.
 
 Now the film has its strip and its timeline, and your FSO kills turn up in your sorties and searches like any others. AHDB
 only reads the site: your films and names aren't sent.
+
+### If you have FSOStats
+
+[FSOStats](https://github.com/steelington/FSOStats) already keeps every FSO log on your PC, so AHDB can use those and only
+download the new ones. If FSOStats is installed, AHDB finds its database by itself. To check, or if yours is somewhere else:
+
+1. Press **Options**.
+2. Press **Connect...** and choose `fsostats.db`. The installed FSOStats app keeps it in `%LOCALAPPDATA%\FSOStats`.
+
+![The Options window: the FSOStats database is connected, with the number of FSO logs in it and the date of the latest](help/options.png)
+
+AHDB only reads that file and never changes it. **Disconnect** goes back to downloading every log. Keep FSOStats up to
+date: before version 0.2.1 its Update button saved no new logs.
 
 ## Getting started
 

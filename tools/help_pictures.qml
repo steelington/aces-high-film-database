@@ -95,6 +95,8 @@ Item {
             root.startAt = {page: "films", film: busy.path, view: "mine"}; open({}, 1360, 618); save("film")
             root.startAt = {page: "moments"}; open({}, 1360, 500)
             const show = every(win.contentItem, []).filter(k => k.currentText === "My kills and deaths")[0]; show.currentIndex = 1; show.activated(1); wait(100); save("shots"); root.startAt = ({})
+            root.startAt = {page: "films"}; open({fsoStats: {path: "C:\\Games\\FSOStats\\fsostats.db", logs: 549, latest: "2026-10-16"}}, 1360, 516)
+            const b = every(win.contentItem, []).filter(k => k.text === "Options" && k.clicked !== undefined)[0]; b.clicked(); wait(400); save("options"); root.startAt = ({})
         }
     }
 }

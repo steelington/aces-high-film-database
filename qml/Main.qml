@@ -72,11 +72,18 @@ ApplicationWindow {
     // The films table: what a click on a heading sorts by.
     property string sortKey: "date"
     property bool sortDown: true
-    readonly property var filmColumns: [{key: "date", label: "Date", width: 138}, {key: "map", label: "Map", width: 84}].concat(arenas.length ? [{key: "arena", label: "Arena", width: 96}] : [], [{key: "length", label: "Length", width: 58},
+    readonly property var allFilmColumns: [{key: "date", label: "Date", width: 138}, {key: "map", label: "Map", width: 84}].concat(arenas.length ? [{key: "arena", label: "Arena", width: 96}] : [], [{key: "length", label: "Length", width: 58},
         {key: "recorder", label: "Recorded by", width: 92}, {key: "aircraft", label: "Recorder's aircraft", width: 0},
         countColumn, {key: "strip", label: "Kills and deaths", width: 150}, {key: "type", label: "Type", width: 38}, {key: "file", label: "File", width: 0}])
     // What the fixed columns, the gaps and the buttons leave, shared by Aircraft and File: headings and rows use the same.
-    readonly property real fillWidth: Math.max(60, (list.width - 26 - filmButtons - 10 * filmColumns.length - filmColumns.reduce((a, c) => a + c.width, 0)) / 2)
+    readonly property real fillWidth: Math.max(60, fillFor(filmColumns))
+    function fillFor(columns) { return (win.width - 48 - 26 - filmButtons - 10 * columns.length - columns.reduce((a, c) => a + c.width, 0)) / 2 }
+    // A narrow window leaves out the columns missed least, so that Play is always in it.
+    readonly property var filmColumns: {
+        let c = allFilmColumns
+        for (const key of ["type", "recorder", "arena", "length"]) if (fillFor(c) < 70) c = c.filter(k => k.key !== key)
+        return fillFor(c) < 60 ? c.map(k => k.key === "strip" ? Object.assign({}, k, {width: 110}) : k) : c
+    }
     function mapName(m) { return m ? m.charAt(0).toUpperCase() + m.slice(1) : "" }
     function niceDate(d) { const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][parseInt(d.slice(5, 7)) - 1]
         return parseInt(d.slice(8, 10)) + " " + m + " " + d.slice(0, 4) + d.slice(10) }
@@ -267,6 +274,7 @@ ApplicationWindow {
         target: core
         function onMessage(text) { win.status = text }
         function onAnswered(tag, result, error) {
+            if (tag === "fsoStats") { options.note = error; return }
             if (error && ["eventSuggest", "eventConfirm", "find"].indexOf(tag) < 0) { win.problem = error; return }
             if (tag === "search" && page === "moments") win.fill(result.results, "events")
             if (tag === "films" && page === "films") win.fill(result.films, "films")
@@ -353,6 +361,36 @@ ApplicationWindow {
         }
     }
 
+    // Where FSO logs may come from besides the site: the FSOStats app's database (core_events.cpp readFsoStats).
+    Dialog {
+        id: options
+        property string note: ""
+        readonly property var fso: st.fsoStats || ({})
+        readonly property bool connected: !!fso.path && !fso.error
+        title: "Options"; anchors.centerIn: parent; width: Math.min(parent.width - 40, 720); modal: true
+        standardButtons: Dialog.Close
+        function show() { note = ""; core.invoke("fsoStats", {}, "fsoStats"); open() }
+        ColumnLayout {
+            anchors.fill: parent; spacing: 10
+            Label { text: "FSOStats database"; color: theme.cream; font.pixelSize: 18; font.bold: true }
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.text
+                    text: "If you have the FSOStats app, AHDB can use the FSO logs it already keeps on your PC, so they aren't downloaded again. AHDB only reads that file and never changes it." }
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: options.fso.error ? theme.amber : options.connected ? theme.cream : theme.muted
+                    text: options.fso.error || (options.connected ? "Connected: " + count(options.fso.logs) + " FSO logs, the latest from " + niceDate(options.fso.latest) + "." : "Not connected.") }
+            Label { visible: options.connected; Layout.fillWidth: true; elide: Text.ElideMiddle; color: theme.muted; font.pixelSize: 14; text: options.fso.path || "" }
+            Label { visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.amber; text: options.note }
+            RowLayout {
+                spacing: 8
+                Button { text: options.fso.path ? "Choose another..." : "Connect..."; highlighted: !options.connected; onClicked: fsoDialog.open() }
+                Button { text: "Disconnect"; visible: !!options.fso.path; onClicked: core.invoke("setFsoStats", {}, "fsoStats") }
+            }
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: theme.muted; font.pixelSize: 14
+                    text: "FSO logs it doesn't have, and all other events, come from aceshigh.events as usual." }
+        }
+    }
+    FileDialog { id: fsoDialog; title: "Choose the FSOStats database, fsostats.db"; nameFilters: ["FSOStats database (*.db)"]; currentFolder: options.fso.folder || ""
+                 onAccepted: core.invoke("setFsoStats", {path: selectedFile.toString()}, "fsoStats") }
+
     FolderDialog {
         id: folderDialog
         title: "Choose a folder with Aces High films"
@@ -365,7 +403,7 @@ ApplicationWindow {
     component Field: Column { property alias label: caption.text; spacing: 3; Small { id: caption } }
     component Tab: Button {
         property bool on: false
-        implicitHeight: 42; leftPadding: 20; rightPadding: 20; font.pixelSize: 16; font.bold: on
+        implicitHeight: 42; leftPadding: win.width < 1150 ? 11 : 20; rightPadding: leftPadding; font.pixelSize: 16; font.bold: on
         background: Rectangle { radius: 5; color: parent.on ? theme.olive : parent.hovered ? theme.border : theme.alternate }
     }
     // Something to know or do, where the player is looking.
@@ -404,10 +442,11 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             Go { visible: !!st.update; text: "Update available: " + st.update; implicitHeight: 42; onClicked: core.invoke("openUpdate", {}, "update")
                  ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: "You have " + st.version + ". This opens the download page in your browser." }
-            Label { text: count(counts.films) + " films"; color: theme.muted; Layout.rightMargin: 6 }
+            Label { text: count(counts.films) + " films"; visible: win.width >= 1150 || !st.update; color: theme.muted; Layout.rightMargin: 6 }
             Button { text: "Add new films"; visible: !ix.running; enabled: !st.busy; implicitHeight: 42; onClicked: { problem = ""; core.invoke("index", {deep: false}, "add") }
                      ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: "Look in your films folders for films recorded since last time" }
             Tab { text: "My films and names"; on: page === "setup"; onClicked: showPage("setup") }
+            Tab { text: "Options"; onClicked: options.show() }
             Tab { text: "Help"; onClicked: core.openHelp() }
         }
 

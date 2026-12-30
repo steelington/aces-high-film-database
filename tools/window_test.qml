@@ -121,6 +121,22 @@ Item {
             open(); press("Films"); state({matching: 97, matchingDone: 12}); verify(shows("Matching your event films to their events: 12 of 97"))
             state({matching: 1, matchingDone: 0}); verify(!shows("Matching your event films"), "a film or two: no line for it"); state({matching: 0})
         }
+        function test_5d_options() {
+            open(); press("Options"); wait(300); const box = win.contentItem.parent, all = () => every(box, []), has = x => all().some(k => k.text !== undefined && String(k.text).indexOf(x) >= 0); verify(root.core.last("fsoStats"), "looked at again each time"); verify(has("Not connected.")); verify(!has("Disconnect"))
+            state({fsoStats: {path: "C:\\x\\fsostats.db", logs: 1549, latest: "2026-10-16"}}); verify(has("Connected: 1,549 FSO logs, the latest from 16 Oct 2026.")); verify(has("C:\\x\\fsostats.db"))
+            mouseClick(all().filter(k => k.text === "Disconnect" && k.clicked !== undefined)[0]); compare(root.core.last("setFsoStats").params.path, undefined)
+            root.core.answered("fsoStats", {}, "That isn't an FSOStats database."); verify(has("That isn't an FSOStats database.")); compare(win.problem, "", "said in the box, not behind it")
+            state({fsoStats: {path: "C:\\x\\fsostats.db", error: "The FSOStats database isn't there"}}); verify(has("isn't there")); verify(!has("Connected:"))
+        }
+        function test_5e_narrowest_window() {
+            open({arenas: ["Open Melee"]}); win.width = win.minimumWidth
+            for (const p of ["Films", "My sorties", "Moments", "Films"]) {
+                press(p); wait(60)
+                for (const k of every(win.contentItem, [])) if ((k.clicked !== undefined || k.accepted !== undefined) && k.width > 0)
+                    verify(k.mapToItem(win.contentItem, k.width, 0).x <= win.width + 1, p + ": in the window: " + k.text)
+            }
+            verify(shows("Aircraft") && !shows("Type")); win.width = 1360; wait(60); verify(shows("Type") && shows("Recorded by"), "all of them when there is room")
+        }
         function test_5b_arenas() {
             open(); press("Films"); verify(!shows("Arena"), "no arena box or column until a film says its arena")
             const f = Object.assign({}, film, {arena: "Late War"}); open({arenas: ["Late War", "Offline"]})

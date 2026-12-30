@@ -58,6 +58,8 @@ private:
     qint64 m_lastFetch = 0;
     bool m_matching = false;
     int m_matchTotal = 0, m_matchDone = 0;   // films in this run, and how many of them it has looked at
+    QJsonObject m_fsoStats;             // the FSOStats database in use: path, logs, latest, or error; no path: none
+    void readFsoStats();                // core_events.cpp
     QStringList m_matched;              // what matchEvents did, for the window: "film: event"
     void matchNext(QList<qint64> films, QJsonArray matched, int looked, Done done);
     bool callEvents(const QString &method, const QJsonObject &params, Done done);   // core_events.cpp

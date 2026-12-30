@@ -45,6 +45,7 @@
   <a href="#making">Making films</a>
   <a href="#events">Special events</a>
   <a href="#near">Kills near you</a>
+  <a href="#fsostats">Using FSOStats' logs</a>
   <a href="#new">Adding new films</a>
   <a href="#updates">New versions</a>
   <a href="#trouble">If something goes wrong</a>
@@ -134,7 +135,7 @@
 
 <h2 id="events">Special events</h2>
 <p>In special events (FSO, scenarios and others) the game hides who shot whom, so your kills in those films show as <b>not known</b> and their strips are faint. The program gets the kills from the public event logs on <a href="https://aceshigh.events">aceshigh.events</a>.</p>
-<p><b>The program matches your films to their events by itself</b>, old ones too. It does that when you add films and each time it starts, as soon as the event's log is there. If you have years of event films, the first time takes a few minutes, and you can carry on using the program. If you have the FSOStats app too, FSO logs it already has on your PC aren't fetched again. A blue line at the top tells you what was matched. The program only does this when one event clearly fits: you're on its roster, it began when your film did, and at least two of your deaths or landings are in its log. Otherwise it leaves the film for you. Clips are always yours to match, because they only know when they were cut:</p>
+<p><b>The program matches your films to their events by itself</b>, old ones too. It does that when you add films and each time it starts, as soon as the event's log is there. If you have years of event films, the first time takes a few minutes, and you can carry on using the program. If you have the FSOStats app too, it can <a href="#fsostats">use the FSO logs already on your PC</a>. A blue line at the top tells you what was matched. The program only does this when one event clearly fits: you're on its roster, it began when your film did, and at least two of your deaths or landings are in its log. Otherwise it leaves the film for you. Clips are always yours to match, because they only know when they were cut:</p>
 <ol>
   <li>On the <b>Films</b> tab, press <b>Match event...</b> beside the film.</li>
   <li>Check the dates and press <b>Look</b>. It looks up the events flown around then on aceshigh.events and puts the most likely first. "You flew it" and moments that line up are good signs. The dates are filled in for you if the film knows when it was recorded. For a clip, type roughly when you flew it.</li>
@@ -145,6 +146,15 @@
 <p>Not every event's log is added to aceshigh.events. If yours doesn't appear after a few days, ask the CM who ran it.</p>
 <p>If your film isn't from any of the events, press <b>None of these</b>. If you picked the wrong one, open it again and press <b>Undo match</b>. The program won't make that match again by itself. An older film with no kill messages at all also gets this button, because it might have been an event. Films recorded with game version 3.08 Patch 2 or later can say for themselves: every film from a special events arena gets the button, even if you were only there to practise.</p>
 <p>Those newer films also hold the name of their arena. Once you have one, the <b>Films</b> tab shows an <b>Arena</b> column, and you can search by arena. Older films don't say, so that search leaves them out.</p>
+
+<h2 id="fsostats">Using FSOStats' logs</h2>
+<p><a href="https://github.com/steelington/FSOStats">FSOStats</a> already keeps every FSO log on your PC, so this program can use those and only download the new ones. If FSOStats is installed, its database is found by itself. To check, or if yours is somewhere else:</p>
+<ol>
+  <li>Press <b>Options</b>.</li>
+  <li>Press <b>Connect...</b> and choose <b>fsostats.db</b>. The installed FSOStats app keeps it in <b>%LOCALAPPDATA%\FSOStats</b>: you can paste that into the box's address bar.</li>
+</ol>
+<img src="options.png" alt="The Options window: the FSOStats database is connected, with the number of FSO logs in it and the date of the latest">
+<p>The program only reads that file and never changes it. <b>Disconnect</b> goes back to downloading every log. Scenarios and other events aren't in FSOStats, so their logs always come from aceshigh.events. When FSOStats fetches new frames, they are used from then on: there's nothing to press here. Keep FSOStats up to date: before version 0.2.1 its Update button saved no new logs.</p>
 
 <h2 id="near">Kills near you</h2>
 <p>In a three-hour film there may be hundreds of kill messages, but only a few of those fights were close enough to see. The program can work out which. It is slow, about 30 seconds a film and 2 minutes for a long one, so there are two ways to do it:</p>
