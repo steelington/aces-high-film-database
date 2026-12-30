@@ -273,7 +273,7 @@ ApplicationWindow {
             if (tag === "setup") win.problem = ""
             if (tag === "eventSuggest") { eventDialog.busy = false; eventDialog.frames = error ? [] : result.frames; eventDialog.note = error || (result.frames.length
                     ? result.frames.length + " frames from " + niceDate(result.from) + " to " + niceDate(result.to) + ", best first. " + result.moments + " moments in the film to line up."
-                    : "No events between " + niceDate(result.from) + " and " + niceDate(result.to) + " with a log on aceshigh.events. If you flew it in the last few days, its log may not be there yet: press Look again later. Otherwise try other dates.") }
+                    : "No events between " + niceDate(result.from) + " and " + niceDate(result.to) + " with a log on aceshigh.events. If you flew it in the last few days, its log may not be there yet: press Look again later. Otherwise try other dates.\nNot every event's log is added to aceshigh.events. If yours doesn't appear after a few days, ask the CM who ran it.") }
             if ((tag === "eventConfirm" || tag === "eventClear") && !error) { eventDialog.close(); if (oneFilm) timeline(timelineOf); else search() }
             if (tag === "eventConfirm" && error) { eventDialog.busy = false; eventDialog.note = error }
         }

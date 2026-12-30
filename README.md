@@ -76,7 +76,8 @@ AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.even
 3. It downloads that event's log, lines it up with your film, and fills in every kill with who shot whom.
 
 **Just flown it?** An event's log can take a while to reach aceshigh.events. If yours isn't listed, close the window and press
-**Look** again later. AHDB checks for new logs each time.
+**Look** again later. AHDB checks for new logs each time. Not every event's log is added to aceshigh.events. If yours doesn't
+appear after a few days, ask the CM who ran it.
 
 Now the film has its strip and its timeline, and your FSO kills turn up in your sorties and searches like any others. AHDB
 only reads the site: your films and names aren't sent.

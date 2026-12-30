@@ -90,6 +90,7 @@
 </ol>
 <p>Now the film has its strip and its timeline, and those kills turn up in your sorties and searches like any others. Only the event lists and logs are fetched: your films and names aren't sent.</p>
 <p><b>Just flown it?</b> An event's log can take a while to reach aceshigh.events. If yours isn't listed, close the window and press <b>Look</b> again later: the program checks for new logs each time. Don't press <b>None of these</b> while you're waiting.</p>
+<p>Not every event's log is added to aceshigh.events. If yours doesn't appear after a few days, ask the CM who ran it.</p>
 <p>If your film isn't from any of the events, press <b>None of these</b>. If you picked the wrong one, open it again and press <b>Undo match</b>. An older film with no kill messages at all also gets this button, because it might have been an event. Films recorded with game version 3.08 Patch 2 or later can say for themselves: every film from a special events arena gets the button, even if you were only there to practise.</p>
 <p>Those newer films also hold the name of their arena. Once you have one, the <b>Films</b> tab shows an <b>Arena</b> column, and you can search by arena. Older films don't say, so that search leaves them out.</p>
 
