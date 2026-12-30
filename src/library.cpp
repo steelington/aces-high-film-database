@@ -123,6 +123,13 @@ const char *Arena9[] = {
     "UPDATE films SET facts_at = NULL WHERE game_version >= '3.08.2'",
     "UPDATE meta SET value = '9' WHERE key = 'schema_version'",
 };
+// Schema 10: matching events by itself. films.event_tried: when it last looked for the film's event, or 'never' again;
+// event_auto: 1 = AHDB made the match.
+const char *Match10[] = {
+    "ALTER TABLE films ADD COLUMN event_tried TEXT",
+    "ALTER TABLE films ADD COLUMN event_auto INTEGER",
+    "UPDATE meta SET value = '10' WHERE key = 'schema_version'",
+};
 // The viewer's names for a gun somebody mans at a field or on a ship, and for a pilot under his parachute: not what he flew.
 #define NOT_FLOWN "('Gun Ship or Field', 'Chute')"
 QString likePart(const QString &w) { return "%" + QString(w).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"; }
@@ -220,6 +227,13 @@ bool Library::open(const QString &file, QString *error) {
         db.transaction();
         for (const char *sql : Arena9)
             if (!q.exec(sql)) { if (error) *error = "arenas: " + q.lastError().text(); db.rollback(); return false; }
+        db.commit();
+    }
+    q.exec("SELECT value FROM meta WHERE key = 'schema_version'");
+    if (q.next() && q.value(0).toInt() < 10) {
+        db.transaction();
+        for (const char *sql : Match10)
+            if (!q.exec(sql)) { if (error) *error = "matching: " + q.lastError().text(); db.rollback(); return false; }
         db.commit();
     }
     m_file = file;
@@ -629,7 +643,7 @@ QJsonArray Library::films(const QJsonObject &f) const {
                       // what whoever recorded it flew, in order, each once
                       " (SELECT GROUP_CONCAT(aircraft, ', ') FROM (SELECT aircraft FROM roster WHERE film_id = m.id AND is_recorder = 1"
                       "   AND aircraft NOT IN " NOT_FLOWN " GROUP BY aircraft ORDER BY MIN(first))),"
-                      " (SELECT COUNT(DISTINCT pilot) FROM roster WHERE film_id = m.id), %6, m.arena"
+                      " (SELECT COUNT(DISTINCT pilot) FROM roster WHERE film_id = m.id), %6, m.arena, m.event_auto"
                       " FROM films m WHERE %2 ORDER BY COALESCE(m.recorded_at, m.film_time, m.file_time) DESC LIMIT %3").arg(PathOf, where.join(" AND ")).arg(sort == "date" && f["desc"].toBool(true) ? limit : -1)   // another order: all of them, sorted below
                  .arg(EventFilm, DateIs, SurelyEvent));
     for (const QVariant &b : binds) q.addBindValue(b);
@@ -645,6 +659,7 @@ QJsonArray Library::films(const QJsonObject &f) const {
                       {"facts", q.value(19).toBool()}, {"killersHidden", q.value(12).toBool() && q.value(22).toBool()}};
         if (!q.value(16).isNull()) o["cut"] = q.value(16).toBool();
         if (!q.value(23).isNull()) o["arena"] = q.value(23).toString();
+        if (q.value(24).toBool()) o["eventAuto"] = true;
         if (!q.value(17).isNull()) o["filmTime"] = q.value(17).toString();
         // event: the special event frame the player confirmed (0: none of them); recordedAt: the film's real start, UTC
         if (!q.value(10).isNull()) o["event"] = q.value(10).toLongLong();
@@ -1033,7 +1048,7 @@ QVector<Anchor> Library::anchorsOf(qint64 film) const {
 QJsonObject Library::filmInfo(qint64 film) const {
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare("SELECT m.file_time, m.length, m.recorder, m.event_id, m.recorded_at, f.title, m.film_time, m.cut, m.terrain, m.game_version, " + QString(DateIs) + ","
-              " COALESCE(m.recorded_at, m.film_time, m.file_time), m.facts_at IS NOT NULL, " + QString(EventFilm) + ", " + SurelyEvent + ", m.arena FROM films m"
+              " COALESCE(m.recorded_at, m.film_time, m.file_time), m.facts_at IS NOT NULL, " + QString(EventFilm) + ", " + SurelyEvent + ", m.arena, m.event_auto FROM films m"
               " LEFT JOIN event_frames f ON f.source_id = m.event_id WHERE m.id = ?"); q.addBindValue(film);
     if (!q.exec() || !q.next()) return {};
     QJsonObject o{{"film", film}, {"fileTime", q.value(0).toString()}, {"length", q.value(1).toDouble()}, {"path", pathOfFilm(film)}};
@@ -1044,6 +1059,7 @@ QJsonObject Library::filmInfo(qint64 film) const {
     if (!q.value(6).isNull()) o["filmTime"] = q.value(6).toString();
     if (!q.value(7).isNull()) o["cut"] = q.value(7).toBool();
     if (!q.value(15).isNull()) o["arena"] = q.value(15).toString();
+    if (q.value(16).toBool()) o["eventAuto"] = true;
     o["map"] = q.value(8).toString(); o["version"] = q.value(9).toString();
     o["dateIs"] = q.value(10).toString(); o["date"] = localTime(q.value(11).toString()); o["facts"] = q.value(12).toBool();
     o["eventFilm"] = q.value(13).toBool(); o["killersHidden"] = q.value(13).toBool() && q.value(14).toBool();
@@ -1107,7 +1123,7 @@ static void undoEvent(QSqlQuery &q, qint64 film) {
     // Whose kills they were changes: measure them (again) at the next "Add new films".
     q.prepare("DELETE FROM kill_shot WHERE film_id = ?"); q.addBindValue(film); q.exec();
     q.prepare("UPDATE films SET shots_at = NULL WHERE id = ?"); q.addBindValue(film); q.exec();
-    q.prepare("UPDATE films SET event_id = NULL, recorded_at = NULL WHERE id = ?"); q.addBindValue(film); q.exec();
+    q.prepare("UPDATE films SET event_id = NULL, recorded_at = NULL, event_auto = NULL WHERE id = ?"); q.addBindValue(film); q.exec();
 }
 
 void Library::clearFilmEvent(qint64 film) {
@@ -1116,6 +1132,28 @@ void Library::clearFilmEvent(qint64 film) {
     QSqlQuery q(db);
     undoEvent(q, film);
     db.commit();
+}
+
+QList<qint64> Library::filmsToMatch() const {
+    QList<qint64> out;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare("SELECT m.id FROM films m WHERE m.event_id IS NULL AND m.cut = 0 AND m.film_time IS NOT NULL AND NOT " IS_OFFLINE
+              " AND (m.kill_feed = 0 OR " EVENT_ARENA ") AND (m.event_tried IS NULL OR (m.event_tried <> 'never' AND m.event_tried < ? AND m.film_time >= ?))"
+              " ORDER BY m.film_time DESC");
+    const QDateTime t = QDateTime::currentDateTimeUtc();
+    q.addBindValue(t.addSecs(-3600).toString(Qt::ISODate)); q.addBindValue(t.addDays(-30).toString(Qt::ISODate));
+    if (q.exec()) while (q.next()) out << q.value(0).toLongLong();
+    return out;
+}
+
+void Library::setEventTried(qint64 film, bool never) {
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare("UPDATE films SET event_tried = ? WHERE id = ?"); q.addBindValue(never ? QString("never") : now()); q.addBindValue(film); q.exec();
+}
+
+void Library::setEventAuto(qint64 film) {
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare("UPDATE films SET event_auto = 1 WHERE id = ?"); q.addBindValue(film); q.exec();
 }
 
 bool Library::setFilmEvent(qint64 film, qint64 eventId, const QString &recordedAt, const QVector<Imported> &events, QString *error) {

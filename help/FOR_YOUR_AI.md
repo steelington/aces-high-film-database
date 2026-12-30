@@ -75,6 +75,9 @@ to answer it there. After that the viewer is theirs: there are no tools to pause
 
 The game hides who shot whom in these, so the kills are unknown, not zero. Never say the player got no kills in one.
 
+Films recorded with game version 3.08 Patch 2 or later are matched by AHDB itself when one event surely fits (`event_matched_by` in
+`list_films`). These tools are for the others, and to undo a wrong match.
+
 - **`identify_event_film`**: suggests which event a film was. `path`, `from`, `to`. If a recent event isn't among them, its
   log may not be on aceshigh.events yet: say so and try again later. Don't confirm 0 for it.
 - **`confirm_event_film`**: `path`, `event` (the id they chose, or 0 for none). **Only after the player has chosen.**

@@ -28,6 +28,9 @@ public:
     Q_INVOKABLE QStringList methods() const;
     Q_INVOKABLE void openHelp();        // help/index.html beside the program, in the player's browser
 
+    // core_events.cpp: matches films that say they are from a special event to it, where exactly one event fits. Runs when
+    // films have been added and as the program starts; goes online only if there is such a film.
+    void matchEvents(Done done = {});
     void checkForUpdate();              // core_update.cpp: once, as the program starts
     static QString newerVersion(const QString &tag, const QString &current);   // the offered version if it is newer, else empty
 
@@ -53,7 +56,9 @@ private:
     QTimer m_questions;
     QNetworkAccessManager m_net;
     qint64 m_lastFetch = 0;
-    std::shared_ptr<std::function<void(int)>> m_keep, m_keepLogs;
+    bool m_matching = false;
+    QStringList m_matched;              // what matchEvents did, for the window: "film: event"
+    void matchNext(QList<qint64> films, QJsonArray matched, int looked, Done done);
     bool callEvents(const QString &method, const QJsonObject &params, Done done);   // core_events.cpp
     void fetchJson(const QString &path, std::function<void(const QJsonObject &, const QString &)> done);
     void ensureFrames(std::function<void(const QString &)> done, int maxAge = 86400);   // maxAge: how old the kept list may be, seconds

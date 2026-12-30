@@ -53,6 +53,7 @@ signals:
     void changed();
     void message(const QString &text);
     void filmIndexed();
+    void finished();         // the whole run, or as far as it got when stopped
 
 private:
     struct NewFilm { QString path, sha, mtime; qint64 size = 0, factsFor = 0; };   // factsFor: already in the library, only its facts are missing

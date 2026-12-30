@@ -283,6 +283,7 @@ void Indexer::finish() {
                      .arg(complete ? "done" : "stopped").arg(m_indexed).arg(m_updated).arg(m_skipped).arg(m_failed)
                  + (m_deep ? QString("; deep pass %1 of %2 films").arg(m_deepDone).arg(m_deepTotal) : QString()));
     emit changed();
+    emit finished();
 }
 
 // Phase 4, one film at a time.

@@ -111,6 +111,12 @@ Item {
             open({counts: {films: 1, eventsUnmatched: 97}}); root.core.replies = Object.assign({}, root.core.replies, {sorties: {sorties: []}})
             press("Search"); verify(shows("97 special event films hide who shot whom"), "nothing found: says the kills may be in those")
         }
+        function test_5a_matched_by_itself() {
+            open(); press("Films"); const n = root.core.calls.filter(c => c.method === "films").length
+            state({matched: ["FSO.ahf: Karelia 1944 - Frame 1"]}); verify(shows("Matched to its event, with your kills filled in: FSO.ahf: Karelia 1944 - Frame 1"))
+            compare(root.core.calls.filter(c => c.method === "films").length, n + 1, "the list is read again, once")
+            press("\u2715"); verify(!shows("Matched to its event")); state({matched: ["FSO.ahf: Karelia 1944 - Frame 1", "a.ahf: A", "b.ahf: B"]}); verify(shows("2 films matched to their events"))
+        }
         function test_5b_arenas() {
             open(); press("Films"); verify(!shows("Arena"), "no arena box or column until a film says its arena")
             const f = Object.assign({}, film, {arena: "Late War"}); open({arenas: ["Late War", "Offline"]})

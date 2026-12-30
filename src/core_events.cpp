@@ -3,7 +3,9 @@
 //                                           startsWith: the frame's log puts the film's start where the film itself does
 //   eventConfirm {film | path, event}       the player's choice (event 0 = none of them): imports the frame's log
 //   eventClear   {film | path}              undo
+//   matchEvents  {}                         the same without asking, for films that say they are from a special event
 #include "core.h"
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -25,9 +27,9 @@ QString apiBase() {
 
 void Core::fetchJson(const QString &path, std::function<void(const QJsonObject &, const QString &)> done) {
     // One request at a time, 0.6 s apart (the site's limit is 2 a second).
-    const qint64 wait = qMax<qint64>(0, m_lastFetch + 600 - QDateTime::currentMSecsSinceEpoch());
+    const qint64 clock = QDateTime::currentMSecsSinceEpoch(), wait = qMax<qint64>(0, m_lastFetch + 600 - clock);
+    m_lastFetch = clock + wait;   // this one's turn is taken: two callers can't pick the same
     QTimer::singleShot(wait, this, [this, path, done] {
-        m_lastFetch = QDateTime::currentMSecsSinceEpoch();
         QNetworkRequest rq(QUrl(apiBase() + path));
         rq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AHDB/" AHDB_VERSION));
         rq.setTransferTimeout(30000);
@@ -47,19 +49,20 @@ void Core::fetchJson(const QString &path, std::function<void(const QJsonObject &
 void Core::ensureFrames(std::function<void(const QString &)> done, int maxAge) {
     const QDateTime listed = QDateTime::fromString(m_lib.metaValue("frames_listed_at"), Qt::ISODate);
     if (listed.isValid() && listed.secsTo(QDateTime::currentDateTimeUtc()) < maxAge) { done({}); return; }
+    // Each request's answer holds the next step, which only knows itself weakly: it is freed after the last one, and two
+    // listings at once don't disturb each other.
     auto next = std::make_shared<std::function<void(int)>>();
     std::weak_ptr<std::function<void(int)>> self = next;
     *next = [this, done, self](int i) {
         if (i == EventTypes.size()) { m_lib.setMeta("frames_listed_at", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)); done({}); return; }
         emit message("Listing " + EventTypes[i] + " frames on aceshigh.events");
-        fetchJson("/events/" + EventTypes[i], [this, i, done, self](const QJsonObject &r, const QString &e) {
+        fetchJson("/events/" + EventTypes[i], [this, i, done, n = self.lock()](const QJsonObject &r, const QString &e) {
             if (!e.isEmpty()) { done(e); return; }
             m_lib.storeFrames(r["events"].toArray());
-            if (auto n = self.lock()) (*n)(i + 1);
+            (*n)(i + 1);
         });
     };
     (*next)(0);
-    m_keep = next;   // kept alive until the next listing
 }
 
 void Core::withFrameLogs(const QList<qint64> &ids, std::function<void(const QString &)> done) {
@@ -70,14 +73,13 @@ void Core::withFrameLogs(const QList<qint64> &ids, std::function<void(const QStr
     *next = [this, missing, done, self](int i) {
         if (i == missing.size()) { done({}); return; }
         emit message(QString("Fetching frame %1 from aceshigh.events (%2 of %3)").arg(missing[i]).arg(i + 1).arg(missing.size()));
-        fetchJson("/event/" + QString::number(missing[i]), [this, missing, i, done, self](const QJsonObject &r, const QString &e) {
+        fetchJson("/event/" + QString::number(missing[i]), [this, missing, i, done, n = self.lock()](const QJsonObject &r, const QString &e) {
             if (!e.isEmpty()) { done(e); return; }
             if (!r["log"].toArray().isEmpty())   // no log yet: asked again next time
                 m_lib.storeFrameLog(missing[i], QJsonDocument(r).toJson(QJsonDocument::Compact));
-            if (auto n = self.lock()) (*n)(i + 1);
+            (*n)(i + 1);
         });
     };
-    m_keepLogs = next;
     (*next)(0);
 }
 
@@ -86,7 +88,55 @@ static QString recordedAt(const Frame &f, double offset) {
     return QDateTime(f.date, QTime(0, 0), QTimeZone("America/Chicago")).addMSecs(qint64(offset * 1000)).toUTC().toString(Qt::ISODate);
 }
 
+// Does this suggested event fit well enough to be taken without asking? The recorder is on its roster, two or more of the
+// film's own moments are in its log, and those put the film's start within 10 minutes of where the film's own clock does.
+// (31 Dec 2026, 37 films of FSOs, scenarios and combat challenges: the right event was at most 3 minutes off, the next
+// evening's at least 18 hours. A single moment can line up by chance.)
+static bool fits(const QJsonObject &frame) { return frame["recorderFlew"].toBool() && frame["startsWith"].toBool(); }
+static bool sure(const QJsonObject &frame) { return fits(frame) && frame["agree"].toInt() >= 2; }
+
+void Core::matchEvents(Done done) {
+    if (!done) done = [](const QJsonObject &, const QString &) {};
+    if (m_matching) { done({}, "AHDB is already matching films to their events."); return; }
+    const QList<qint64> films = m_lib.filmsToMatch();
+    if (films.isEmpty()) { done({{"looked", 0}, {"matched", QJsonArray()}}, {}); return; }
+    m_matching = true;
+    matchNext(films, {}, 0, done);
+}
+
+void Core::matchNext(QList<qint64> films, QJsonArray matched, int looked, Done done) {
+    auto end = [this, matched, looked, done](const QString &error) {
+        m_matching = false;
+        if (!error.isEmpty()) emit message("Matching events: " + error);
+        if (!matched.isEmpty()) for (const QJsonValue &v : matched) m_matched << QFileInfo(v["path"].toString()).fileName() + ": " + v["title"].toString();
+        m_counts = m_lib.counts(); emit changed();
+        done({{"looked", looked}, {"matched", matched}}, error);
+    };
+    if (films.isEmpty()) { end({}); return; }
+    const qint64 film = films.takeFirst();
+    if (m_lib.filmInfo(film).contains("event")) { matchNext(films, matched, looked, done); return; }   // the player was quicker
+    call("eventSuggest", {{"film", film}}, [=](const QJsonObject &r, const QString &error) {
+        // The site can't be reached: the rest wait for next time too.
+        if (error.startsWith("aceshigh.events")) { end(error); return; }
+        m_lib.setEventTried(film);
+        QList<QJsonObject> could;
+        for (const QJsonValue &v : r["frames"].toArray()) if (fits(v.toObject())) could << v.toObject();
+        const QJsonObject info = m_lib.filmInfo(film);
+        if (could.size() != 1 || !sure(could[0]) || info.contains("event")) {
+            if (!info.contains("event")) emit message(QFileInfo(info["path"].toString()).fileName() + ": no single event is a sure match, so it is left to the player");
+            matchNext(films, matched, looked + 1, done); return;
+        }
+        const QJsonObject frame = could[0];
+        call("eventConfirm", {{"film", film}, {"event", frame["event"]}}, [=](const QJsonObject &, const QString &e) {
+            QJsonArray m = matched;
+            if (e.isEmpty()) { m_lib.setEventAuto(film); m.append(QJsonObject{{"film", film}, {"path", info["path"]}, {"event", frame["event"]}, {"title", frame["title"]}}); }
+            matchNext(films, m, looked + 1, done);
+        });
+    });
+}
+
 bool Core::callEvents(const QString &method, const QJsonObject &p, Done done) {
+    if (method == "matchEvents") { matchEvents(done); return true; }
     if (method != "eventSuggest" && method != "eventConfirm" && method != "eventClear") return false;
     auto fail = [done](const QString &e) { done({}, e); };
     qint64 film = p["film"].toInteger();
@@ -94,7 +144,7 @@ bool Core::callEvents(const QString &method, const QJsonObject &p, Done done) {
     const QJsonObject info = film ? m_lib.filmInfo(film) : QJsonObject();
     if (info.isEmpty()) { fail("that film isn't in the library"); return true; }
 
-    if (method == "eventClear") { m_lib.clearFilmEvent(film); m_counts = m_lib.counts(); emit changed(); done({{"film", m_lib.filmInfo(film)}}, {}); return true; }
+    if (method == "eventClear") { m_lib.clearFilmEvent(film); m_lib.setEventTried(film, true); m_counts = m_lib.counts(); emit changed(); done({{"film", m_lib.filmInfo(film)}}, {}); return true; }
 
     if (!m_lib.eventFilm(film)) {
         fail("it was recorded offline, or with the kill feed on (the main arena or another open arena, not a special event):"

@@ -36,7 +36,7 @@ fails = 0
 def check(ok, what):
     global fails; fails += not ok; print(("PASS " if ok else "FAIL ") + what, flush=True)
 pipe = "AHDB-line-%d" % os.getpid()
-env = dict(os.environ, PATH=os.path.join(QT, "bin") + os.pathsep + os.environ["PATH"], AHDB_PIPE=pipe, QT_QPA_PLATFORM="offscreen", QT_QPA_FONTDIR=r"C:\Windows\Fonts")
+env = dict(os.environ, PATH=os.path.join(QT, "bin") + os.pathsep + os.environ["PATH"], AHDB_PIPE=pipe, AHDB_EVENTS_API="http://127.0.0.1:9", QT_QPA_PLATFORM="offscreen", QT_QPA_FONTDIR=r"C:\Windows\Fonts")
 app = subprocess.Popen([os.path.join(rel, "AHDB.exe"), "--db", os.path.join(work, "lib.db"), "--pipe", pipe], env=env, stderr=subprocess.DEVNULL)
 def call(method, **p):
     for _ in range(50):

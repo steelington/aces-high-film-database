@@ -45,6 +45,7 @@ int main(int argc, char *argv[]) {
 
     // Not for tests and pictures (their own pipe, API or --grab), unless they bring their own answer.
     if (qEnvironmentVariableIsSet("AHDB_UPDATE_API") || !(args.contains("--api") || args.contains("--pipe") || args.contains("--grab"))) core.checkForUpdate();
+    if (!(args.contains("--api") || args.contains("--pipe") || args.contains("--grab"))) core.matchEvents();   // an event's log may have come since
 
     const QString grab = arg(args, "--grab");
     if (window && !grab.isEmpty()) {

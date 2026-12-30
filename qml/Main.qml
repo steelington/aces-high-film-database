@@ -52,6 +52,10 @@ ApplicationWindow {
     readonly property var maps: mapKey ? mapKey.split("\n") : []
     readonly property string arenaKey: (st.arenas || []).join("\n")
     readonly property var arenas: arenaKey ? arenaKey.split("\n") : []   // none until a film from 3.08 Patch 2 on is in the library
+    readonly property var matched: st.matched || []                          // films AHDB matched to their event by itself, since it started
+    readonly property int matchedCount: matched.length
+    property int matchedSeen: 0
+    onMatchedCountChanged: if (matchedCount > 0 && page !== "setup") { if (oneFilm) timeline(timelineOf); else search() }
     property string status: ""              // what the core is doing (the event window shows it)
     property string problem: st.dbError || ""
     property string page: "sorties"         // sorties, films, moments or setup
@@ -305,7 +309,7 @@ ApplicationWindow {
             const d = new Date((own || f.fileTime || "").slice(0, 10) + "T12:00:00Z")
             const near = n => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10)
             evFrom.text = isNaN(d) ? "" : niceDate(near(-1)); evTo.text = isNaN(d) ? "" : niceDate(near(1))
-            note = f.event !== undefined ? (f.event ? "Matched to " + (f.eventTitle || f.event) + "." : "You said it's none of the event frames.")
+            note = f.event !== undefined ? (f.event ? (f.eventAuto ? "AHDB matched this to " : "Matched to ") + (f.eventTitle || f.event) + "." + (f.eventAuto ? " If that's wrong, press Undo match." : "") : "You said it's none of the event frames.")
                  : own ? "These are the days around when it was recorded: press Look."
                  : f.cut ? "A clip only knows when it was cut: give roughly when you flew it, then Look."
                  : "This film has no recording date: give roughly when you flew it, then Look."
@@ -410,6 +414,9 @@ ApplicationWindow {
         Banner { text: win.problem; closes: true; onClosed: win.problem = "" }
         Banner { text: st.waiting ? "The film viewer is asking you something: " + st.waiting + "\nAnswer it in the film viewer's window (it's on the taskbar)." : "" }
         Banner { text: st.busy && !st.waiting ? st.busy : ""; tint: theme.blue }
+        Banner { tint: theme.blue; closes: true; onClosed: matchedSeen = matchedCount
+                 text: matchedCount <= matchedSeen ? "" : matchedCount - matchedSeen === 1 ? "Matched to its event, with your kills filled in: " + matched[matchedCount - 1]
+                       : (matchedCount - matchedSeen) + " films matched to their events, with your kills filled in. The latest: " + matched[matchedCount - 1] }
         Banner { text: page !== "setup" && (counts.needFacts || 0) > 0 && !ix.running ? count(counts.needFacts) + " films have no date, map or pilots yet. Press Add new films to fill them in." : "" }
         Banner { text: (ix.unreachable || []).length ? "Can't reach " + ix.unreachable.join(", ") + ". If it's a network drive, check that it's switched on, then press Add new films. The films from there stay in your list." : "" }
         // Kills that wait for a map: asked once, then only where they are missed (My hardest shots) or when more films need one.

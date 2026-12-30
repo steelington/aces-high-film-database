@@ -38,6 +38,7 @@ Core::Core(const QString &dbFile, QObject *parent) : QObject(parent), m_indexer(
     });
     connect(&m_link, &ViewerLink::log, this, &Core::message);
     connect(&m_indexer, &Indexer::changed, this, [this] { if (!m_indexer.running()) { m_counts = m_lib.counts(); m_maps = m_lib.maps(); m_arenas = m_lib.arenas(); m_link.release(); } emit changed(); });
+    connect(&m_indexer, &Indexer::finished, this, [this] { matchEvents(); });
     connect(&m_indexer, &Indexer::filmIndexed, this, [this] { m_waiting.clear(); m_counts = m_lib.counts(); });
     connect(&m_indexer, &Indexer::message, this, &Core::message);
     // While indexing, the viewer's message boxes are answered as they come up: indexing needs no terrain (Steely,
@@ -169,13 +170,13 @@ void Core::openHelp() {
 
 QStringList Core::methods() const {
     return {"status", "findViewer", "setViewer", "startViewer", "addFolder", "removeFolder", "index", "stopIndex", "mapsLater", "openUpdate", "search", "sorties",
-            "filmEvents", "filmRoster", "setMyNames", "films", "play", "deepPass", "eventSuggest", "eventConfirm", "eventClear"};
+            "filmEvents", "filmRoster", "setMyNames", "films", "play", "deepPass", "eventSuggest", "eventConfirm", "eventClear", "matchEvents"};
 }
 
 QJsonObject Core::state() const {
     return {{"connected", m_link.connected()}, {"protocol", m_link.protocol()}, {"viewerPath", m_viewerPath},
             {"viewerTooOld", viewerTooOld()}, {"viewerFound", !m_viewerPath.isEmpty() && QFileInfo::exists(m_viewerPath)},
-            {"busy", m_busy}, {"suggestedFolder", suggestedFolder()}, {"maps", QJsonArray::fromStringList(m_maps)}, {"arenas", QJsonArray::fromStringList(m_arenas)},
+            {"busy", m_busy}, {"suggestedFolder", suggestedFolder()}, {"maps", QJsonArray::fromStringList(m_maps)}, {"arenas", QJsonArray::fromStringList(m_arenas)}, {"matched", QJsonArray::fromStringList(m_matched)},
             {"waiting", m_waiting}, {"folders", QJsonArray::fromStringList(m_lib.folders())}, {"indexing", m_indexer.progress()},
             {"counts", m_counts}, {"db", m_lib.file()}, {"dbError", m_dbError},
             {"questionsDeclined", m_declined}, {"mapsLater", QSettings().value("mapsLater", 0).toInt()}, {"myNames", QJsonArray::fromStringList(m_lib.myNames())},

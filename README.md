@@ -68,7 +68,11 @@ On a film's own page the strip is bigger: rest the mouse on a mark to see who it
 ## FSO and other special events
 
 In FSO, scenarios and other special events the game hides who shot whom, so those films can't show your kills on their own.
-AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.events)**:
+AHDB gets them from the public logs on **[aceshigh.events](https://aceshigh.events)**.
+
+**Films recorded with 3.08 Patch 2 or later are matched to their event by themselves**, when you add them and each time AHDB
+starts, as soon as the event's log is there. If AHDB isn't sure, it leaves the film for you. Older films and clips you match
+once:
 
 1. On the **Films** tab, press **Match event...** beside the film.
 2. Check the dates and press **Look**. AHDB looks up the events flown around then, most likely first: press **This one** on
@@ -102,7 +106,7 @@ program: press **Help** or F1.
 
 - AHDB never changes, moves or deletes a film. The game's own film viewer reads them.
 - Everything stays on your PC. AHDB goes online for two things only: when it starts, it asks GitHub whether there is
-  a newer version, and when you match a special event, it fetches the public lists and logs from aceshigh.events. Your films
+  a newer version, and for films of special events, it fetches the public lists and logs from aceshigh.events. Your films
   and names are never sent.
 - If there is a newer version, an **Update available** button opens the download page. AHDB never downloads or installs anything by
   itself.

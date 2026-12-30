@@ -189,7 +189,8 @@ QJsonArray tools() {
              QJsonObject{{"path", prop("string", "The film's path")},
                          {"pilot", prop("string", "Only this pilot")}}, {"path"}),
         tool("identify_event_film", "Which special event frame (FSO, scenario, CC... on aceshigh.events) a film was recorded in. "
-             "Special event arenas hide who shot whom, so their films have no kill credits; the frame's public log has them. The "
+             "Special event arenas hide who shot whom, so their films have no kill credits; the frame's public log has them. "
+             "AHDB matches films recorded with game 3.08 Patch 2 or later by itself when one event surely fits; this is for the others. The "
              "app SUGGESTS frames, best first: it checks the film's own deaths and landings against each frame's log (agree: how "
              "many line up at one clock offset) and whether the recorder (or the player's names) flew that frame. A main-arena "
              "film is refused: its kill feed was on. starts_together: the log also puts the film's start where the "
@@ -368,7 +369,7 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
             if (f["deep"].toBool()) o["kills_in_film"] = f["killsInFilm"];
             if (!f["recorder"].toString().isEmpty()) o["recorder"] = f["recorder"];
             o["special_event_film"] = f["killersHidden"].toBool() ? QJsonValue(true) : f["eventFilm"].toBool() ? QJsonValue("possibly: a special events arena, or no kill messages") : QJsonValue(false);
-            if (f.contains("event")) { o["event"] = f["event"]; if (f.contains("eventTitle")) o["event_title"] = f["eventTitle"]; }
+            if (f.contains("event")) { o["event"] = f["event"]; if (f.contains("eventTitle")) o["event_title"] = f["eventTitle"]; if (f["eventAuto"].toBool()) o["event_matched_by"] = "AHDB itself"; }
             if (f.contains("recordedAt")) { o["recorded_at_utc"] = f["recordedAt"]; }
             out.append(o);
         }
