@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ahdb VERSION 0.3.0 LANGUAGES CXX)
+project(ahdb VERSION 0.3.1 LANGUAGES CXX)
 add_compile_definitions(AHDB_VERSION="${PROJECT_VERSION}")
 
 # AH Film Database (AHDB): index a player's films through the Aces High film viewer's socket, search them, and play

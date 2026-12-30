@@ -215,8 +215,10 @@ QJsonArray tools() {
         tool("start_indexing", "Index the library's folders: find the films (subfolders too), skip the ones already known, and add "
              "the new ones (the film viewer reads each, about 4 seconds a film, minimised), then measure the player's kills in them for best_shots (a few seconds a kill). It runs in the app; follow it with "
              "indexing_progress. The film viewer is started if it isn't running; Aces High itself must be closed. deep: then also the deep pass for every film "
-             "not done yet (see deep_pass).",
-             QJsonObject{{"deep", prop("boolean", "Also the deep pass (about 30 s a film, 2 minutes for a 3-hour one)")},
+             "not done yet (see deep_pass). Newest files first. The player may have chosen to add only films from some dates (add_range in the app's setup); from and to do it for this run only. "
+             "Films left out are counted as left in indexing_progress.",
+             QJsonObject{{"from", prop("string", "Add only films whose file is from this date or later, YYYY-MM-DD")}, {"to", prop("string", "Up to and including this date, YYYY-MM-DD")},
+                         {"deep", prop("boolean", "Also the deep pass (about 30 s a film, 2 minutes for a 3-hour one)")},
                          {"update_maps", prop("boolean", "Also let the film viewer download the maps that films_needing_a_map wait for, so their kills "
                                                          "can be measured. Only after the player has agreed to the downloads")}}),
         tool("deep_pass", "The deep pass: which of a film's kills happened in the recorder's film, and how far from him. An arena's "
@@ -416,7 +418,11 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
     if (name == "clear_event_film") { callApp("eventClear", {{"path", a["path"]}}, error); return {{"cleared", a["path"]}}; }
     if (name == "add_folder") return callApp("addFolder", {{"path", a["path"]}}, error);
     if (name == "remove_folder") return callApp("removeFolder", {{"path", a["path"]}}, error);
-    if (name == "start_indexing") return callApp("index", {{"deep", a["deep"].toBool()}, {"maps", a["update_maps"].toBool()}}, error);   // answers once the viewer is up (up to a minute)
+    if (name == "start_indexing") {
+        QJsonObject p{{"deep", a["deep"].toBool()}, {"maps", a["update_maps"].toBool()}};
+        for (const char *k : {"from", "to"}) if (!a[QLatin1String(k)].toString().isEmpty()) p[QLatin1String(k)] = a[QLatin1String(k)];
+        return callApp("index", p, error);
+    }   // answers once the viewer is up (up to a minute)
     if (name == "deep_pass") {
         QJsonObject p; if (!a["path"].toString().isEmpty()) p["paths"] = QJsonArray{a["path"]};
         return callApp("deepPass", p, error);

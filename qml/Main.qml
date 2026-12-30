@@ -459,6 +459,9 @@ ApplicationWindow {
                        : (matchedCount - matchedSeen) + " films matched to their events, with your kills filled in. The latest: " + matched[matchedCount - 1] }
         Banner { text: page !== "setup" && (counts.needFacts || 0) > 0 && !ix.running ? count(counts.needFacts) + " films have no date, map or pilots yet. Press Add new films to fill them in." : "" }
         Banner { text: (ix.unreachable || []).length ? "Can't reach " + ix.unreachable.join(", ") + ". If it's a network drive, check that it's switched on, then press Add new films. The films from there stay in your list." : "" }
+        // Films recorded since, but after the last date chosen for adding: he would wonder where they are.
+        Banner { tint: theme.blue; action: "Change the dates"; onAct: showPage("setup")
+                 text: !ix.running && page !== "setup" && (ix.leftNewer || 0) > 0 ? count(ix.leftNewer) + (ix.leftNewer === 1 ? " newer film wasn't" : " newer films weren't") + " added: AHDB is set to add only films up to " + niceDate((st.addRange || {}).to || "") + "." : "" }
         // Kills that wait for a map: asked once, then only where they are missed (My hardest shots) or when more films need one.
         Banner {
             tint: theme.blue; action: "Download the maps"; later: page === "moments" && !!moment.shots ? "" : "Not now"
@@ -484,7 +487,7 @@ ApplicationWindow {
 
         Panel {
             Layout.fillWidth: true; Layout.fillHeight: true
-            Setup { visible: page === "setup"; anchors.fill: parent; anchors.margins: 12; theme: win.theme; st: win.st; first: noFilms && !ix.running || startedEmpty && ix.running === true
+            Setup { days: win.days; niceDate: win.niceDate; visible: page === "setup"; anchors.fill: parent; anchors.margins: 12; theme: win.theme; st: win.st; first: noFilms && !ix.running || startedEmpty && ix.running === true
                     onAskFolder: folderDialog.open(); onSee: showPage(myNames.length ? "sorties" : "films") }
 
             ColumnLayout {

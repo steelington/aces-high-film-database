@@ -367,6 +367,12 @@ bool Library::fileKnown(const QString &path, qint64 size, const QString &mtime) 
     return q.exec() && q.next();
 }
 
+bool Library::sizeKnown(qint64 size) const {
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare("SELECT 1 FROM files WHERE size = ? LIMIT 1"); q.addBindValue(size);
+    return q.exec() && q.next();
+}
+
 qint64 Library::filmBySha(const QString &sha) const {
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare("SELECT id FROM films WHERE sha256 = ? AND index_version = ?");

@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
@@ -169,14 +170,26 @@ void Core::openHelp() {
 }
 
 QStringList Core::methods() const {
-    return {"status", "findViewer", "setViewer", "startViewer", "addFolder", "removeFolder", "index", "stopIndex", "mapsLater", "openUpdate", "search", "sorties",
+    return {"status", "findViewer", "setViewer", "startViewer", "addFolder", "removeFolder", "index", "stopIndex", "setAddRange", "mapsLater", "openUpdate", "search", "sorties",
             "filmEvents", "filmRoster", "setMyNames", "films", "play", "deepPass", "eventSuggest", "eventConfirm", "eventClear", "matchEvents", "fsoStats", "setFsoStats"};
+}
+
+QJsonObject Core::addRange() const { return QJsonDocument::fromJson(m_lib.metaValue("add_range").toUtf8()).object(); }
+
+QString Core::readRange(const QJsonObject &range, QDate *from, QDate *to) {
+    *from = *to = {};
+    if (const int months = range["months"].toInt(); months > 0) { *from = QDate::currentDate().addMonths(-months); return {}; }
+    const QString a = range["from"].toString(), b = range["to"].toString();
+    *from = QDate::fromString(a, Qt::ISODate); *to = QDate::fromString(b, Qt::ISODate);
+    if ((!a.isEmpty() && !from->isValid()) || (!b.isEmpty() && !to->isValid())) return "Dates are written YYYY-MM-DD.";
+    if (from->isValid() && to->isValid() && *from > *to) return "The first date is after the second one.";
+    return {};
 }
 
 QJsonObject Core::state() const {
     return {{"connected", m_link.connected()}, {"protocol", m_link.protocol()}, {"viewerPath", m_viewerPath},
             {"viewerTooOld", viewerTooOld()}, {"viewerFound", !m_viewerPath.isEmpty() && QFileInfo::exists(m_viewerPath)},
-            {"busy", m_busy}, {"suggestedFolder", suggestedFolder()}, {"maps", QJsonArray::fromStringList(m_maps)}, {"arenas", QJsonArray::fromStringList(m_arenas)}, {"matched", QJsonArray::fromStringList(m_matched)}, {"matching", m_matching ? m_matchTotal : 0}, {"matchingDone", m_matchDone}, {"fsoStats", m_fsoStats},
+            {"busy", m_busy}, {"suggestedFolder", suggestedFolder()}, {"maps", QJsonArray::fromStringList(m_maps)}, {"arenas", QJsonArray::fromStringList(m_arenas)}, {"matched", QJsonArray::fromStringList(m_matched)}, {"matching", m_matching ? m_matchTotal : 0}, {"matchingDone", m_matchDone}, {"fsoStats", m_fsoStats}, {"addRange", addRange()},
             {"waiting", m_waiting}, {"folders", QJsonArray::fromStringList(m_lib.folders())}, {"indexing", m_indexer.progress()},
             {"counts", m_counts}, {"db", m_lib.file()}, {"dbError", m_dbError},
             {"questionsDeclined", m_declined}, {"mapsLater", QSettings().value("mapsLater", 0).toInt()}, {"myNames", QJsonArray::fromStringList(m_lib.myNames())},
@@ -228,7 +241,10 @@ void Core::call(const QString &method, const QJsonObject &p, Done done) {
         if (method == "index") {
             if (m_lib.folders().isEmpty()) { fail("Add a films folder first."); return; }
             if (p.contains("recycleEvery")) m_indexer.setRecycleEvery(p["recycleEvery"].toInt());
-            startWork([this, deep = p["deep"].toBool(), maps = p["maps"].toBool()] { m_indexer.start(m_lib.folders(), deep, maps); }, done);   // maps: the player agreed to download the maps his films need
+            QDate from, to;   // for this run, or as the player chose
+            const QString bad = readRange(p.contains("from") || p.contains("to") || p.contains("months") ? p : addRange(), &from, &to);
+            if (!bad.isEmpty()) { fail(bad); return; }
+            startWork([this, from, to, deep = p["deep"].toBool(), maps = p["maps"].toBool()] { m_indexer.start(m_lib.folders(), deep, maps, from, to); }, done);   // maps: the player agreed to download the maps his films need
             return;
         }
         QList<qint64> films;
@@ -240,6 +256,15 @@ void Core::call(const QString &method, const QJsonObject &p, Done done) {
         }
         startWork([this, films] { m_indexer.startDeep(films); }, done);
         return;
+    }
+    if (method == "setAddRange") {   // {} all, {months}, or {from?, to?}
+        QDate from, to; QJsonObject keep;
+        const QString bad = readRange(p, &from, &to);
+        if (!bad.isEmpty()) { fail(bad); return; }
+        if (p["months"].toInt() > 0) keep["months"] = p["months"].toInt();
+        else { if (from.isValid()) keep["from"] = from.toString(Qt::ISODate); if (to.isValid()) keep["to"] = to.toString(Qt::ISODate); }
+        m_lib.setMeta("add_range", QString::fromUtf8(QJsonDocument(keep).toJson(QJsonDocument::Compact)));
+        emit changed(); ok(keep); return;
     }
     // "Not now" to the maps: not asked again until more films need one.
     if (method == "mapsLater") { QSettings().setValue("mapsLater", m_counts["needMaps"].toInt()); emit changed(); ok(); return; }

@@ -137,6 +137,21 @@ Item {
             }
             verify(shows("Aircraft") && !shows("Type")); win.width = 1360; wait(60); verify(shows("Type") && shows("Recorded by"), "all of them when there is room")
         }
+        function test_5f_which_films() {
+            open(); press("My films and names")
+            const pick = (label) => { const b = every(win.contentItem, []).filter(k => k.model && k.textRole === "label" && k.model[0] && k.model[0].label === "All my films")[0]
+                                      b.currentIndex = b.model.findIndex(m => m.label === label); b.activated(b.currentIndex); wait(30) }
+            pick("The last 12 months"); compare(root.core.last("setAddRange").params.months, 12); state({addRange: {months: 12}})
+            pick("Between two dates...")
+            const boxes = every(win.contentItem, []).filter(k => k.placeholderText === "1 Mar 2024" || k.placeholderText === "today"); compare(boxes.length, 2)
+            boxes[0].text = "1 foo 2025"; const n = root.core.calls.filter(c => c.method === "index").length
+            const add = () => { const b = every(win.contentItem, []).filter(k => k.text === "Add new films" && k.clicked !== undefined); mouseClick(b[b.length - 1]); wait(30) }
+            add(); verify(shows("isn't a date AHDB can read")); compare(root.core.calls.filter(c => c.method === "index").length, n, "nothing is added with a date it can't read")
+            boxes[0].text = "1 Jan 2025"; boxes[1].text = "30 Jun 2025"; add()
+            compare(root.core.last("setAddRange").params.from, "2025-01-01"); compare(root.core.last("setAddRange").params.to, "2025-06-30"); compare(root.core.calls.filter(c => c.method === "index").length, n + 1)
+            state({addRange: {from: "2025-01-01", to: "2025-06-30"}, indexing: {running: false, left: 41, leftNewer: 2}}); verify(shows("41 films were left out"))
+            press("Films"); verify(shows("2 newer films weren't added: AHDB is set to add only films up to 30 Jun 2025.")); press("Change the dates"); compare(win.page, "setup")
+        }
         function test_5b_arenas() {
             open(); press("Films"); verify(!shows("Arena"), "no arena box or column until a film says its arena")
             const f = Object.assign({}, film, {arena: "Late War"}); open({arenas: ["Late War", "Offline"]})

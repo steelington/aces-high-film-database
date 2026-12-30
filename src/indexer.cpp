@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
+#include <algorithm>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -40,13 +41,14 @@ QJsonObject Indexer::progress() const {
             {"shotsTotal", m_shotsTotal}, {"shotsDone", m_shotsDone}, {"shotsFailed", m_shotsFailed}, {"shotsKills", m_shotsKills},
             {"shotsSecondsLeft", m_phase == "shots" && m_shotsDone ? m_shotsSecs / m_shotsDone * (m_shotsTotal - m_shotsDone) : 0.0},
             {"deepSecondsLeft", m_phase == "deep" ? deepEach * (m_deepTotal - m_deepDone) : 0.0},
-            {"read", m_read}, {"indexed", m_indexed}, {"updated", m_updated}, {"skipped", m_skipped}, {"failed", m_failed}, {"current", m_current},
+            {"read", m_read}, {"indexed", m_indexed}, {"updated", m_updated}, {"skipped", m_skipped}, {"failed", m_failed}, {"left", m_left}, {"leftNewer", m_leftNewer}, {"current", m_current},
             {"lastSeconds", m_secs}, {"secondsLeft", m_phase == "reading" ? each * (m_toRead - m_read) : 0.0},
             {"viewerRestarts", m_restarts}, {"maps", m_maps}, {"withoutMap", m_noMap}, {"unreachable", m_unreached}, {"recycleEvery", m_recycleEvery}};
 }
 
-void Indexer::start(const QStringList &folders, bool deep, bool maps) {
+void Indexer::start(const QStringList &folders, bool deep, bool maps, const QDate &from, const QDate &to) {
     if (m_running) return;
+    m_from = from; m_to = to; m_left = m_leftNewer = 0;
     m_maps = maps; m_noMap = 0; m_doomed = false;
     m_shotsTotal = m_shotsDone = m_shotsFailed = m_shotsKills = 0; m_shotsSecs = 0;
     m_deep = deep; m_deepOnly.clear(); m_deepTotal = m_deepDone = m_deepFailed = 0; m_deepSecs = 0;
@@ -59,13 +61,16 @@ void Indexer::start(const QStringList &folders, bool deep, bool maps) {
     auto counter = m_walking;
     m_reached = std::make_shared<QStringList>();
     m_walk.setFuture(QtConcurrent::run([folders, counter, reached = m_reached] {
-        QStringList files;
+        QList<QPair<qint64, QString>> dated;
         for (const QString &folder : folders) {
             if (!QFileInfo(folder).isDir()) continue;   // a share that is off: seconds, once
             QDirIterator it(folder, {"*.ahf"}, QDir::Files, QDirIterator::Subdirectories);
-            while (it.hasNext()) { files << QDir::toNativeSeparators(it.next()); counter->store(int(files.size())); }
+            while (it.hasNext()) { const QFileInfo f = it.nextFileInfo(); dated << qMakePair(-f.lastModified().toMSecsSinceEpoch(), QDir::toNativeSeparators(f.filePath())); counter->store(int(dated.size())); }
             if (QFileInfo(folder).isDir()) *reached << folder;
         }
+        std::sort(dated.begin(), dated.end());   // newest first: a run stopped early has the films wanted most
+        QStringList files;
+        for (const auto &f : std::as_const(dated)) files << f.second;
         return files;
     }));
     emit message(QString("Finding films in %1 folder(s) and their subfolders...").arg(folders.size()));
@@ -101,8 +106,9 @@ void Indexer::check() {
     if (m_stopping || m_checked >= m_files.size()) {
         if (m_stopping) { done(); return; }
         m_phase = "reading"; m_toRead = int(m_new.size()); m_current.clear();
-        emit message(QString("%1 film(s) to read: %2 new, %3 already known but without their date, map and pilots")
-                         .arg(m_toRead).arg(m_toRead - m_factsQueued.size()).arg(m_factsQueued.size()));
+        emit message(QString("%1 film(s) to read: %2 new, %3 already known but without their date, map and pilots%4")
+                         .arg(m_toRead).arg(m_toRead - m_factsQueued.size()).arg(m_factsQueued.size())
+                         .arg(m_left ? QString("; %1 left out by date").arg(m_left) : QString()));
         emit changed();
         QTimer::singleShot(0, this, &Indexer::read);
         return;
@@ -113,7 +119,16 @@ void Indexer::check() {
     m_size = fi.size();
     m_mtime = fi.lastModified().toUTC().toString(Qt::ISODate);
     if (m_lib->fileKnown(m_current, m_size, m_mtime)) { known(m_lib->filmByPath(m_current)); return; }
+    const QDate day = fi.lastModified().date();
+    m_outside = (m_from.isValid() && day < m_from) || (m_to.isValid() && day > m_to);
+    if (m_outside && !m_lib->sizeKnown(m_size)) { leaveOut(); return; }
     m_hash.setFuture(QtConcurrent::run(sha256Of, m_current));
+}
+
+void Indexer::leaveOut() {
+    ++m_left;
+    if (m_to.isValid() && QFileInfo(m_current).lastModified().date() > m_to) ++m_leftNewer;
+    finishFile();
 }
 
 void Indexer::hashed() {
@@ -123,6 +138,7 @@ void Indexer::hashed() {
         m_lib->recordFile(m_current, id, m_size, m_mtime);
         known(id); return;
     }
+    if (m_outside) { leaveOut(); return; }
     m_new.enqueue({m_current, m_sha, m_mtime, m_size});
     finishFile();
 }

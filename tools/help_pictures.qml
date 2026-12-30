@@ -89,7 +89,7 @@ Item {
             verify(p.grabToImage(r => { verify(r.saveToFile("../help/strips.png") || r.saveToFile("help/strips.png")); done = true })); tryVerify(() => done, 5000); p.destroy()
         }
         function test_pictures() {
-            open({folders: ["C:\\Games\\Aces High III\\films"], counts: {films: 0}}, 900, 740); save("setup")
+            open({folders: ["C:\\Games\\Aces High III\\films"], counts: {films: 0}}, 900, 850); save("setup")
             root.startAt = {aircraft: "hurricane"}; open({}, 1360, 442); save("sorties")
             root.startAt = {page: "films"}; open({}, 1360, 516); save("films")
             root.startAt = {page: "films", film: busy.path, view: "mine"}; open({}, 1360, 618); save("film")

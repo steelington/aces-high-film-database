@@ -72,6 +72,9 @@ private:
     void withViewer(std::function<void(const QString &error)> then);
     void setBusy(const QString &what) { m_busy = what; emit changed(); }
     void startWork(const std::function<void()> &start, Done done);      // indexing or the deep pass, once the viewer is ready
+    // Which films to add, by their files' dates: the library's "add_range", {} = all, {months} = the last so many, or {from, to}.
+    QJsonObject addRange() const;
+    static QString readRange(const QJsonObject &range, QDate *from, QDate *to);   // what is wrong with it, or empty
     QString suggestedFolder() const;
     QJsonObject filmPage(qint64 film) const;     // a film's facts, and when the player shot down and was shot down in it
     void restartViewer(const QString &why, std::function<void(bool)> done);

@@ -58,6 +58,7 @@ public:
     QStringList maps() const;   // every map in the library, by name
     QStringList arenas() const; // and every arena
     // Files under a folder that are no longer there: dropped from the list (their films stay while another copy is known).
+    bool sizeKnown(qint64 size) const;   // a file of this size is in the library: a new path may be the same film, moved
     int forgetMissing(const QStringList &seenPaths, const QStringList &underFolders);
 
     QJsonObject counts() const;

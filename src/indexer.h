@@ -12,6 +12,7 @@
 //   4. (optional) the deep pass, deep_pass.h: which kills happened near the recorder. `tracks` over the whole film:
 //      seconds for a short film, about 2 minutes for a 3-hour one. Also on its own, for some films (startDeep).
 // It can be stopped and started again: it carries on where it left off, because finished films are skipped.
+#include <QDate>
 #include <QFutureWatcher>
 #include <QJsonObject>
 #include <QObject>
@@ -41,7 +42,9 @@ public:
     // it is restarted. 0 = never.
     void setRecycleEvery(int films) { m_recycleEvery = films; }
     // maps: the player agreed to download the maps his films need, so their kills can be measured.
-    void start(const QStringList &folders, bool deep = false, bool maps = false);
+    // Newest files first. from, to: add only films whose file is from these days (either may be null); films already in the
+    // library stay, whatever their date.
+    void start(const QStringList &folders, bool deep = false, bool maps = false, const QDate &from = {}, const QDate &to = {});
     // How the viewer's questions (a map to download) are to be answered now. Ask: by the player, in the viewer.
     enum Questions { No, Yes, Ask };
     Questions questions() const { return m_phase == "deep" && !m_deepOnly.isEmpty() ? Ask : m_maps ? Yes : No; }
@@ -108,6 +111,10 @@ private:
     QElapsedTimer m_shotsTimer;
     std::function<void()> m_resume;                // what to do once a restarted viewer is back
     bool m_running = false, m_stopping = false;
+    QDate m_from, m_to;
+    bool m_outside = false;             // the file being checked is outside those days: wanted only if it is a film already known
+    int m_left = 0, m_leftNewer = 0;    // new files left out, and those of them newer than m_to
+    void leaveOut();
     int m_found = 0, m_checked = 0, m_toRead = 0, m_read = 0, m_indexed = 0, m_skipped = 0, m_failed = 0, m_updated = 0;
     QString m_current, m_sha, m_mtime;
     qint64 m_size = 0, m_factsFor = 0;

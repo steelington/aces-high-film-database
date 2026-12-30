@@ -110,6 +110,13 @@ You need Windows and Aces High III.
 
 ![The setup page: a films folder, a pilot name, and the Add my films button](help/setup.png)
 
+**Years of films?** You don't have to add them all at once. Under step 3, **Which ones?** adds only the last few months, the
+last year or two, or the films between two dates. The newest are always added first. Add the rest whenever you like: choose
+**All my films** and add again.
+
+**Films in more than one place?** Press **Add another folder...** for each: other drives and network drives work too, and
+folders inside them are included.
+
 Adding takes about 4 seconds a film. Measuring your shots comes after that, a few seconds for each kill. You can stop at any
 time and carry on later. When you have recorded more films, press **Add new films** and only the new ones are read.
 
