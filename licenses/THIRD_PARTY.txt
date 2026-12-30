@@ -1,0 +1,10 @@
+AH Film Database is under the MIT licence (LICENSE.txt). The download also holds these, unchanged:
+
+Qt 6 (the Qt6*.dll files, the plugin folders and the qml folder)
+  Copyright (C) The Qt Company Ltd. and other contributors. Used under the GNU Lesser General Public License version 3:
+  LGPL-3.0.txt, which adds to GPL-3.0.txt. Qt is linked dynamically, so you can put your own build of the same Qt version in
+  place of these files. Its source: https://download.qt.io/archive/qt/
+  Qt itself holds other open source parts (SQLite, FreeType, HarfBuzz, libpng and more): https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+Microsoft Visual C++ runtime (msvcp140*.dll, vcruntime140*.dll, concrt140.dll, vccorlib140.dll)
+  Copyright (C) Microsoft Corporation. Distributed under the Visual Studio licence terms for redistributable files.

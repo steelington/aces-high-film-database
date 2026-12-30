@@ -10,8 +10,8 @@ the film in Aces High's own film viewer (AHFilm), ten seconds before it happened
 
 ![The Films list: each film with its date, map, aircraft, and a strip of your kills and deaths](help/films.png)
 
-> **Not released yet, but close.** AHDB needs Aces High III 3.08 Patch 2 or later, which is out now. The download will be
-> here once AHDB has been tested with it.
+> **[Download AHDB](../../releases/latest)**, free, for Windows. It needs Aces High III 3.08 Patch 2 or later. Then see
+> [Getting started](#getting-started).
 
 **Thank you, HiTech.** AHDB exists because HiTech Creations added what it needed to the game and its film viewer. The viewer
 can now tell AHDB when and where a film was recorded and who was in it. Since 3.08 Patch 2, films also record which arena they
@@ -104,7 +104,8 @@ date: before version 0.2.1 its Update button saved no new logs.
 You need Windows and Aces High III.
 
 1. Download the zip from **[Releases](../../releases/latest)** and unzip it anywhere. There's nothing to install.
-2. Close Aces High and run `AHDB.exe`.
+2. Close Aces High and run `AHDB.exe`. Windows may warn you the first time, because the program isn't code-signed: press
+   **More info**, then **Run anyway**.
 3. Follow the three steps on the first page: your films folder, your pilot name, **Add my films**.
 
 ![The setup page: a films folder, a pilot name, and the Add my films button](help/setup.png)
