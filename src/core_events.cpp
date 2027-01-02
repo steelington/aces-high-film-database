@@ -171,6 +171,18 @@ static QString recordedAt(const Frame &f, double offset) {
 static bool fits(const QJsonObject &frame) { return frame["recorderFlew"].toBool() && frame["startsWith"].toBool(); }
 static bool sure(const QJsonObject &frame) { return fits(frame) && frame["agree"].toInt() >= 2; }
 
+// Films matched before 0.3.2 get their log's assists too, from the log kept then. Once.
+void Core::addAssists() {
+    if (!m_lib.metaValue("event_assists").isEmpty()) return;
+    for (qint64 film : m_lib.filmsWithoutAssists()) {
+        const QJsonObject info = m_lib.filmInfo(film);
+        const Frame f = parseFrame(QJsonDocument::fromJson(m_lib.frameLog(info["event"].toInteger())).object());
+        const MatchScore s = f.ok ? matchFrame(m_lib.anchorsOf(film), f) : MatchScore();
+        if (s.agree > 0) m_lib.addEventAssists(film, frameEvents(f, s.offset, info["length"].toDouble()));
+    }
+    m_lib.setMeta("event_assists", "1");
+}
+
 void Core::matchEvents(Done done) {
     if (!done) done = [](const QJsonObject &, const QString &) {};
     if (m_matching) { done({}, "AHDB is already matching films to their events."); return; }

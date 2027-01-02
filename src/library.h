@@ -69,12 +69,12 @@ public:
     // folder, any case), recorder, map, arena, pilot (in the film's roster), aircraft (part of the name; flown by pilot if one is
     // given, else by whoever recorded the film, or by anyone with everyone: true), squad (someone of it in the film),
     // type (full or cut), from / to (YYYY-MM-DD, local days), limit. names (the player's own) adds his kills, best sortie
-    // and sorties in each, and marks: when he shot down and was shot down. sort: date, kills, best, sorties, length, pilots, map, arena, recorder, aircraft, type, version, file.
+    // and sorties in each, and marks: when he shot down, was shot down, helped, crashed (or bailed) and collided. sort: date, kills, best, sorties, length, pilots, map, arena, recorder, aircraft, type, version, file.
     // Dates everywhere: when the film was recorded (or cut); the file's date only where the film has none (dateIs).
     QJsonArray films(const QJsonObject &filters = {}) const;
     // Sorties: a landing message (it names the aircraft and the kills) with that pilot's kills before it in the film,
     // since his previous landing or his last death; a landing told in two messages (victories + damage) is one sortie.
-    // For named pilots, sorties with no landing too (outcome "shot down" or "film ended"; aircraft unknown). Filters (all optional): pilots (list; empty = everyone), aircraft (part of the name,
+    // For named pilots, sorties with no landing too (outcome "shot down", "crashed", "bailed", "film ended" or "didn't land"; aircraft unknown). Filters (all optional): pilots (list; empty = everyone), aircraft (part of the name,
     // any case), minKills (landed victories, or his kill messages if more), outcome, from / to (YYYY-MM-DD), limit. Newest films first, or
     // sort: date, kills, damage, aircraft, map; desc turns any sort round.
     QJsonArray sorties(const QJsonObject &filters, QString *error = nullptr) const;
@@ -120,6 +120,8 @@ public:
     // event (eventFilm), with their own date, not matched yet. Each is looked at once; one recorded in the last 30 days again an hour later at the earliest, as its
     // log may not have been on the site yet. never: a match the player undid isn't made again.
     QList<qint64> filmsToMatch() const;
+    QList<qint64> filmsWithoutAssists() const;   // matched before 0.3.2, which was the first to keep a log's assists
+    void addEventAssists(qint64 film, const QVector<Imported> &events);
     void setEventTried(qint64 film, bool never = false);
     void setEventAuto(qint64 film);   // AHDB made the match, not the player
     void setMyNames(const QStringList &names);

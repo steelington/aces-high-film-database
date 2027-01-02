@@ -14,7 +14,7 @@
 
 Core::Core(const QString &dbFile, QObject *parent) : QObject(parent), m_indexer(&m_lib, &m_link) {
     if (!m_lib.open(dbFile, &m_dbError)) m_dbError = "Couldn't open the library " + dbFile + ": " + m_dbError;
-    m_counts = m_lib.counts(); m_maps = m_lib.maps(); m_arenas = m_lib.arenas(); readFsoStats();
+    m_counts = m_lib.counts(); m_maps = m_lib.maps(); m_arenas = m_lib.arenas(); readFsoStats(); if (m_dbError.isEmpty()) addAssists();
     // Every status line also goes to library.log beside the library file, with the time: what happened during a long
     // indexing run can be read afterwards.
     m_log.setFileName(QFileInfo(dbFile).absoluteDir().filePath("library.log"));

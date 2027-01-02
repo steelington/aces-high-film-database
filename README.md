@@ -20,7 +20,7 @@ were made in and whether kill messages were on, which is how AHDB can tell an FS
 ## What you can find
 
 **Your sorties.** One row for each flight, even when an evening's recording holds ten of them: what you flew, who you shot
-down and how it ended. Type another pilot's name to see theirs.
+down, your assists and how it ended. Type another pilot's name to see theirs.
 
 ![My sorties, with hurricane typed under Aircraft](help/sorties.png)
 
@@ -36,6 +36,9 @@ on the strip to play that moment.
 how fast the target was crossing and how hard you were turning.
 
 ![My hardest shots: each kill with its difficulty, range, crossing speed and g](help/shots.png)
+
+**Crashes, collisions, assists and more.** Under **Moments**, pick your assists, your crashes and bailouts, your collisions (with
+who it was, wherever the film says) or the bases captured, in every film at once.
 
 **Anything said or done.** Landings, chat, host messages, bombs and rockets, in every film at once.
 
@@ -63,7 +66,8 @@ whether it was a busy night and where to start watching.
 - **Red, down:** you were shot down.
 - **Faint:** your kills in this film aren't known yet. It is, or may be, a special event (next section).
 
-On a film's own page the strip is bigger: rest the mouse on a mark to see who it was, and click it to play that moment.
+On a film's own page the strip is bigger, and also shows your assists (short, pale green, up), your crashes and bailouts
+(orange, down) and your collisions (a yellow square on the line). Rest the mouse on a mark to see who it was, and click it to play that moment.
 
 ## FSO and other special events
 

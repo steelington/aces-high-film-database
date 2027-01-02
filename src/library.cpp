@@ -130,6 +130,49 @@ const char *Match10[] = {
     "ALTER TABLE films ADD COLUMN event_auto INTEGER",
     "UPDATE meta SET value = '10' WHERE key = 'schema_version'",
 };
+
+// Schema 11: films whose event wasn't found are looked for once more. Until 0.3.2 the logs of events uploaded to the new
+// aceshigh.events (since September 2026) couldn't be read. Matches the player undid stay undone.
+const char *Again11[] = {
+    "UPDATE films SET event_tried = NULL WHERE event_id IS NULL AND event_tried <> 'never'",
+    "UPDATE meta SET value = '11' WHERE key = 'schema_version'",
+};
+
+// Schema 12: events.what, for the host messages that are moments of their own (they stay kind 'system' too):
+//   crash, bail      actor: whoever recorded the film
+//   assist           actor: the same, target: who went down (a special event's log gives these as kind 'assist')
+//   collision        actor and target. Each PC judges for itself: detail is both (each saw it), own (only the recorder's did, and
+//                    the film doesn't say who the other was) or other (only the other pilot's did)
+//   capture          a base taken; detail: the country that took it
+const char *Moments12[] = {
+    "ALTER TABLE events ADD COLUMN what TEXT",
+    "CREATE INDEX events_what ON events(film_id, what, t) WHERE what IS NOT NULL",
+    "UPDATE meta SET value = '12' WHERE key = 'schema_version'",
+};
+// The host names the recorder too when his own PC saw it ("You have collided." and "Steely has collided with you."), the other
+// pilot only when his did; the two come within 2 s of each other (81 collisions, 2 Jan 2027).
+#define COLLIDED "substr(o.text, 1, instr(o.text, ' has collided with you') - 1)"
+#define RECORDER "(SELECT recorder FROM films WHERE id = events.film_id)"
+const char *MarkMoments[] = {
+    "UPDATE events SET what = NULL, actor = NULL, target = NULL, detail = NULL WHERE what IS NOT NULL AND kind = 'system'%1",
+    "UPDATE events SET what = 'crash', actor = " RECORDER " WHERE kind = 'system' AND text LIKE 'You have crashed%'%1",
+    "UPDATE events SET what = 'bail', actor = " RECORDER " WHERE kind = 'system' AND text LIKE 'You bailed%'%1",
+    "UPDATE events SET what = 'assist', actor = " RECORDER ", target = TRIM(substr(text, 11)) WHERE kind = 'system' AND text LIKE 'Assist on %'%1",
+    "UPDATE events SET what = 'capture', detail = TRIM(substr(text, instr(text, ' captured by the ') + 17), ' .') WHERE kind = 'system' AND text LIKE '% has been captured by the %'%1",
+    "UPDATE events SET what = 'collision', actor = " RECORDER ", target = (SELECT " COLLIDED " FROM events o WHERE o.film_id = events.film_id"
+    " AND o.kind = 'system' AND o.text LIKE '% has collided with you%' AND o.t BETWEEN events.t - 3 AND events.t + 3"
+    " AND " COLLIDED " <> COALESCE(" RECORDER ", '') COLLATE NOCASE ORDER BY o.t LIMIT 1)"
+    " WHERE kind = 'system' AND text LIKE 'You have collided%'%1",
+    "UPDATE events SET detail = CASE WHEN target IS NULL THEN 'own' ELSE 'both' END WHERE what = 'collision'%1",
+    "UPDATE events SET what = 'collision', detail = 'other', actor = substr(text, 1, instr(text, ' has collided with you') - 1), target = " RECORDER
+    " WHERE kind = 'system' AND text LIKE '% has collided with you%' AND NOT EXISTS (SELECT 1 FROM events o WHERE o.film_id = events.film_id"
+    " AND o.kind = 'system' AND o.text LIKE 'You have collided%' AND o.t BETWEEN events.t - 3 AND events.t + 3)%1",
+};
+bool nameMoments(QSqlQuery &q, qint64 film = 0) {   // one film, or all
+    for (const char *sql : MarkMoments)
+        if (!q.exec(QString(sql).replace("%1", film ? " AND film_id = " + QString::number(film) : QString()))) return false;
+    return true;
+}
 // The viewer's names for a gun somebody mans at a field or on a ship, and for a pilot under his parachute: not what he flew.
 #define NOT_FLOWN "('Gun Ship or Field', 'Chute')"
 QString likePart(const QString &w) { return "%" + QString(w).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"; }
@@ -236,6 +279,21 @@ bool Library::open(const QString &file, QString *error) {
             if (!q.exec(sql)) { if (error) *error = "matching: " + q.lastError().text(); db.rollback(); return false; }
         db.commit();
     }
+    q.exec("SELECT value FROM meta WHERE key = 'schema_version'");
+    if (q.next() && q.value(0).toInt() < 11) {
+        db.transaction();
+        for (const char *sql : Again11)
+            if (!q.exec(sql)) { if (error) *error = "matching again: " + q.lastError().text(); db.rollback(); return false; }
+        db.commit();
+    }
+    q.exec("SELECT value FROM meta WHERE key = 'schema_version'");
+    if (q.next() && q.value(0).toInt() < 12) {
+        db.transaction();
+        bool ok = true;
+        for (const char *sql : Moments12) ok = ok && q.exec(sql);
+        if (!ok || !nameMoments(q)) { if (error) *error = "moments: " + q.lastError().text(); db.rollback(); return false; }
+        db.commit();
+    }
     m_file = file;
     return true;
 }
@@ -285,6 +343,7 @@ bool Library::storeFacts(qint64 film, const FilmFacts &f) {
         q.addBindValue(r.first); q.addBindValue(r.last); q.addBindValue(orNullStr(r.squad)); q.addBindValue(r.recorder ? 1 : 0);
         if (!q.exec()) { db.rollback(); return false; }
     }
+    if (!nameMoments(q, film)) { db.rollback(); return false; }
     return db.commit();
 }
 
@@ -305,6 +364,23 @@ QHash<qint64, QJsonObject> Library::marks(const QStringList &pilots, qint64 film
         if (e.value(5).toBool()) f.second.append(QJsonObject{{"t", e.value(1).toDouble()}, {"who", e.value(2).toString()}});
     }
     for (auto i = found.cbegin(); i != found.cend(); ++i) out[i.key()] = QJsonObject{{"kills", i->first}, {"deaths", i->second}};
+    // And his assists, his crashes and bailouts (not the crash of being shot down), and his collisions.
+    e.prepare(QString("SELECT film_id, t, COALESCE(what, kind), actor, target, LOWER(COALESCE(actor, '')) IN (%1), detail FROM events WHERE (kind = 'assist' OR what IN ('assist', 'crash', 'bail', 'collision'))"
+                      " AND (LOWER(actor) IN (%1) OR LOWER(target) IN (%1))%2 ORDER BY film_id, t").arg(q.join(","), film ? " AND film_id = ?" : ""));
+    for (int i = 0; i < 3; ++i) for (const QString &p : pilots) e.addBindValue(p.trimmed().toLower());
+    if (film) e.addBindValue(film);
+    if (!e.exec()) return out;
+    QHash<qint64, QHash<QString, QJsonArray>> more;
+    while (e.next()) {
+        const qint64 id = e.value(0).toLongLong(); const double t = e.value(1).toDouble(); const QString what = e.value(2).toString(); const bool his = e.value(5).toBool();
+        QJsonObject m{{"t", t}, {"who", e.value(his ? 4 : 3).toString()}};
+        if (what == "assist") { if (his) more[id]["assists"].append(m); continue; }
+        if (what == "collision") { more[id]["collisions"].append(m); continue; }
+        bool shot = false;
+        for (const QJsonValue &d : std::as_const(found[id].second)) { const double since = t - d["t"].toDouble(); shot = shot || (since < (what == "bail" ? 30 : 3) && since > -3); }
+        if (!shot) { m["who"] = what; more[id]["crashes"].append(m); }
+    }
+    for (auto i = more.cbegin(); i != more.cend(); ++i) for (auto k = i->cbegin(); k != i->cend(); ++k) out[i.key()][k.key()] = k.value();
     return out;
 }
 
@@ -487,6 +563,15 @@ static void placeFilter(const QJsonObject &f, QStringList &where, QVariantList &
 // The film's path for playing: the most recently seen place it is still recorded at.
 static const char *PathOf = "(SELECT path FROM files WHERE film_id = m.id AND error IS NULL ORDER BY seen_at DESC LIMIT 1)";
 
+// Only these kinds: what a host message is (crash, assist...) is asked for like a kind.
+static void kindFilter(const QJsonObject &f, QStringList &where, QVariantList &binds) {
+    QStringList kinds, marks;
+    for (const QJsonValue &k : f["kinds"].toArray()) if (!k.toString().isEmpty()) { kinds << k.toString(); marks << "?"; }
+    if (kinds.isEmpty()) return;
+    where << QString("(e.kind IN (%1) OR e.what IN (%1))").arg(marks.join(","));
+    for (int i = 0; i < 2; ++i) for (const QString &k : kinds) binds << k;
+}
+
 QJsonArray Library::search(const QJsonObject &f, QString *error) const {
     QStringList where; QVariantList binds;
     // Words: every word must be somewhere in the event's names or text, in any case. Words of 3 characters or more go
@@ -512,10 +597,7 @@ QJsonArray Library::search(const QJsonObject &f, QString *error) const {
         for (const char *side : {"e.actor", "e.target"}) for (const QString &n : who) { ors << QString("%1 = ? COLLATE NOCASE").arg(side); binds << n; }
         where << "(" + (ors.isEmpty() ? QString("0") : ors.join(" OR ")) + ")";
     }
-    QStringList kinds;
-    for (const QJsonValue &k : f["kinds"].toArray())
-        if (!k.toString().isEmpty()) { kinds << "?"; binds << k.toString(); }
-    if (!kinds.isEmpty()) where << "e.kind IN (" + kinds.join(",") + ")";
+    kindFilter(f, where, binds);
     if (const QString from = dayStart(f["from"].toString()); !from.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) >= ?"; binds << from; }
     if (const QString to = dayStart(f["to"].toString(), 1); !to.isEmpty()) { where << "COALESCE(m.recorded_at, m.film_time, m.file_time) < ?"; binds << to; }
     placeFilter(f, where, binds);
@@ -537,7 +619,7 @@ QJsonArray Library::search(const QJsonObject &f, QString *error) const {
         if (const QString g = f["guns"].toString(); !g.isEmpty()) { where << "s.role = ?"; binds << g; }
     }
     const QString newest = "COALESCE(m.recorded_at, m.film_time, m.file_time) DESC, e.film_id, e.t, e.id";
-    const QString sql = QString("SELECT e.id, e.film_id, e.t, e.kind, e.actor, e.target, e.text, e.detail, e.number, COALESCE(m.recorded_at, m.film_time, m.file_time), m.length, %1,"
+    const QString sql = QString("SELECT e.id, e.film_id, e.t, COALESCE(e.what, e.kind), e.actor, e.target, e.text, e.detail, e.number, COALESCE(m.recorded_at, m.film_time, m.file_time), m.length, %1,"
                                 " (SELECT distance FROM kill_near WHERE event_id = e.id), m.deep_at IS NOT NULL, m.terrain, %4"
                                 "%5 FROM events e JOIN films m ON m.id = e.film_id%6%2 ORDER BY %7 LIMIT %3")
                             .arg(PathOf, where.isEmpty() ? QString() : " WHERE " + where.join(" AND ")).arg(limit).arg(DateIs,
@@ -716,9 +798,12 @@ QJsonArray Library::sorties(const QJsonObject &f, QString *error) const {
     QSqlDatabase db = QSqlDatabase::database(m_conn);
     QSqlQuery q(db);
     q.prepare(QString("SELECT l.film_id, l.t, l.pilot, l.outcome, l.victories, l.damage, COALESCE(l.aircraft, %4), l.squad, COALESCE(m.recorded_at, m.film_time, m.file_time), m.length, %1,"
-                      // the sortie began after his previous landing or his last death, whichever came later
+                      // the sortie began after his previous landing, his last death, crash or bail, or his takeoff (a special event's log has
+                      // them; not one in the last 5 s: that is his next, the log's clock a little early), whichever came last
                       " MAX(COALESCE((SELECT MAX(p.t) FROM landings p WHERE p.film_id = l.film_id AND p.pilot = l.pilot COLLATE NOCASE AND p.t < l.t), -1),"
-                      "     COALESCE((SELECT MAX(d.t) FROM events d WHERE d.film_id = l.film_id AND d.kind = 'kill' AND d.target = l.pilot COLLATE NOCASE AND d.t < l.t), -1)), m.terrain, %5"
+                      "     COALESCE((SELECT MAX(d.t) FROM events d WHERE d.film_id = l.film_id AND d.kind = 'kill' AND d.target = l.pilot COLLATE NOCASE AND d.t < l.t), -1),"
+                      "     COALESCE((SELECT MAX(u.t) FROM events u WHERE u.film_id = l.film_id AND u.kind = 'takeoff' AND u.actor = l.pilot COLLATE NOCASE AND u.t < l.t - 5), -1),"
+                      "     COALESCE((SELECT MAX(c.t) FROM events c WHERE c.film_id = l.film_id AND c.what IN ('crash', 'bail') AND c.actor = l.pilot COLLATE NOCASE AND c.t < l.t - 5), -1)), m.terrain, %5"
                       " FROM landings l JOIN films m ON m.id = l.film_id%2 ORDER BY COALESCE(m.recorded_at, m.film_time, m.file_time) DESC, l.film_id, l.t LIMIT %3")
                   .arg(PathOf, " WHERE " + where.join(" AND ")).arg(most).arg(FlownAtLanding, DateIs));
     for (const QVariant &b : binds) q.addBindValue(b);
@@ -760,13 +845,12 @@ QJsonArray Library::sorties(const QJsonObject &f, QString *error) const {
         lastOf[key] = int(rows.size());
         rows << o;
     }
-    if (minKills > 0) rows.removeIf([minKills](const QJsonObject &o) { return killsShown(o) < minKills; });
     // A sortie with no landing message: he was shot down (or the film ended) after some kills. Only for named pilots
     // (the player's own names, or one asked for). What he flew: a special event's log says (his
     // takeoffs, imported from aceshigh.events), or else the film's roster at that moment (empty if he was never near the
     // filmer): with an aircraft asked for, only the sorties where it is known can match.
     const QString outcome = f["outcome"].toString().trimmed(), wantPlane = f["aircraft"].toString().trimmed();
-    if (!pilots.isEmpty() && (outcome.isEmpty() || outcome == "shot down" || outcome == "film ended")) {
+    if (!pilots.isEmpty()) {
         QStringList who; QVariantList wb;
         for (const QString &p : pilots) { who << "?"; wb << p.toLower(); }
         QString dates; QVariantList db2;
@@ -786,27 +870,56 @@ QJsonArray Library::sorties(const QJsonObject &f, QString *error) const {
                           " SELECT film_id, t, 'kill' AS what, LOWER(actor) AS pilot, target AS other FROM events WHERE kind = 'kill' AND LOWER(actor) IN (%2)"
                           " UNION ALL SELECT film_id, t, 'death', LOWER(target), actor FROM events WHERE kind = 'kill' AND LOWER(target) IN (%2)"
                           " UNION ALL SELECT film_id, t, 'land', LOWER(pilot), NULL FROM landings WHERE LOWER(pilot) IN (%2)"
+                          " UNION ALL SELECT film_id, t, 'assist', LOWER(actor), target FROM events WHERE (kind = 'assist' OR what = 'assist') AND LOWER(actor) IN (%2)"
+                          " UNION ALL SELECT film_id, t, 'down', LOWER(actor), what FROM events WHERE what IN ('crash', 'bail') AND LOWER(actor) IN (%2)"
                           " UNION ALL SELECT film_id, t, 'takeoff', LOWER(actor), text FROM events WHERE kind = 'takeoff' AND LOWER(actor) IN (%2)"
-                          ") x JOIN films m ON m.id = x.film_id WHERE 1%3 ORDER BY x.film_id, x.pilot, x.t").arg(PathOf, who.join(","), dates, DateIs));
-        for (int i = 0; i < 4; ++i) for (const QVariant &v : wb) e.addBindValue(v);
+                          ") x JOIN films m ON m.id = x.film_id WHERE 1%3"
+                          // in the same second: a kill is the old flight's, one who ditched and was credited to someone ditched, and a takeoff starts the next
+                          " ORDER BY x.film_id, x.pilot, x.t, CASE x.what WHEN 'kill' THEN 0 WHEN 'assist' THEN 0 WHEN 'land' THEN 1 WHEN 'death' THEN 2 WHEN 'down' THEN 3 ELSE 4 END").arg(PathOf, who.join(","), dates, DateIs));
+        for (int i = 0; i < 6; ++i) for (const QVariant &v : wb) e.addBindValue(v);
         for (const QVariant &v : db2) e.addBindValue(v);
         if (e.exec()) {
-            QJsonObject cur; QJsonArray kills; QString curKey, plane;
+            // With a special event's takeoffs a flight's kills run from one takeoff to the next: one credited just after he was shot
+            // down, or landed, is still that flight's. Without them, the next flight starts at his death or landing.
+            QJsonObject cur; QJsonArray kills; QString curKey, plane, downBy;
+            bool takeoffs = false; double downAt = -1, landedAt = -1, lastDeath = -1; int assists = 0;
+            QString downHow;
             auto close = [&](const QString &how, double t) {
                 // from 5 s before his last kill to the end: the kill message comes a few seconds after the fight
                 if (!kills.isEmpty() && plane.isEmpty())
                     plane = flown(cur["film"].toInteger(), cur["pilot"].toString(), kills.last()["t"].toDouble() - 5, how == "film ended" ? kills.last()["t"].toDouble() : t);
-                if (!kills.isEmpty() && kills.size() >= f["minKills"].toInt(0) && (wantPlane.isEmpty() || plane.contains(wantPlane, Qt::CaseInsensitive))) {
-                    cur["kills"] = kills; cur["outcome"] = how; cur["end"] = t; cur["start"] = kills.first()["t"].toDouble();
+                if (!kills.isEmpty() && (wantPlane.isEmpty() || plane.contains(wantPlane, Qt::CaseInsensitive))) {
+                    cur["kills"] = kills; cur["outcome"] = how; cur["end"] = qMax(t, kills.last()["t"].toDouble()); cur["start"] = kills.first()["t"].toDouble();
                     cur["aircraft"] = plane;
+                    if (how == "shot down") cur["shotDownBy"] = downBy; else cur.remove("shotDownBy");
+                    if (assists) cur["assists"] = assists; else cur.remove("assists");
                     rows << cur;
                 }
-                kills = {}; plane.clear();
+                kills = {}; plane.clear(); downAt = -1; assists = 0;
+            };
+            // A landed (or ditched) sortie is listed above: its assists, and all its kills where the takeoffs say which those are.
+            auto landed = [&](const QJsonObject &film, double t, bool all) {
+                const QString pilot = curKey.section('|', 1);
+                if (all || assists) for (QJsonObject &o : rows) {
+                    if (o["film"] != film["film"] || std::abs(o["landedAt"].toDouble(-100) - t) > 5 || o["pilot"].toString().toLower() != pilot) continue;
+                    if (assists) o["assists"] = assists;
+                    if (all) { o["kills"] = kills; if (!kills.isEmpty()) o["start"] = kills.first()["t"].toDouble(); }
+                    break;
+                }
+                kills = {}; plane.clear(); assists = 0;
+            };
+            // The flight before a takeoff, or the last one in the film. next: that takeoff, or -1.
+            auto endFlight = [&](const QJsonObject &film, double next) {
+                if (landedAt >= 0) landed(film, landedAt, true);   // also when someone was credited with him
+                else if (downAt >= 0) close(downHow, downAt);
+                else if (next >= 0) close("didn't land", next);   // crashed with nobody credited, or left the arena
+                else close("film ended", film["length"].toDouble());
+                downAt = landedAt = -1;
             };
             QJsonObject film;
             while (e.next()) {
                 const QString key = e.value(0).toString() + "|" + e.value(3).toString();
-                if (key != curKey) { if (!curKey.isEmpty()) close("film ended", film["length"].toDouble()); curKey = key; plane.clear(); }
+                if (key != curKey) { if (!curKey.isEmpty()) endFlight(film, -1); curKey = key; plane.clear(); takeoffs = false; lastDeath = -1; assists = 0; }
                 film = QJsonObject{{"film", e.value(0).toLongLong()}, {"fileTime", e.value(5).toString()}, {"length", e.value(6).toDouble()},
                                    {"path", e.value(7).toString()}, {"map", e.value(8).toString()}, {"dateIs", e.value(9).toString()},
                                    {"date", localTime(e.value(5).toString())}};
@@ -814,15 +927,28 @@ QJsonArray Library::sorties(const QJsonObject &f, QString *error) const {
                 if (what == "kill") {
                     if (kills.isEmpty()) { cur = film; cur["pilot"] = e.value(3).toString(); }
                     kills.append(QJsonObject{{"t", t}, {"victim", e.value(4).toString()}});
-                } else if (what == "takeoff") { kills = {}; plane = e.value(4).toString(); }
-                else if (what == "land") { kills = {}; plane.clear(); }       // a landed sortie: listed above
-                else { cur["shotDownBy"] = e.value(4).toString(); close("shot down", t); }
+                } else if (what == "assist") { ++assists;
+                } else if (what == "takeoff") { endFlight(film, t); takeoffs = true; plane = e.value(4).toString(); }
+                else if (what == "land") {       // a landed sortie: listed above, with its kills
+                    if (!takeoffs) landed(film, t, false); else if (landedAt < 0) landedAt = t;
+                } else if (what == "down") {     // the host's word for it; after being shot down (or landing) it is the same end
+                    const bool bail = e.value(4).toString() == "bail";
+                    if (landedAt >= 0 || downAt >= 0 || (lastDeath >= 0 && t - lastDeath < (bail ? 30 : 3))) continue;
+                    downHow = bail ? "bailed" : "crashed"; downAt = t;
+                    if (!takeoffs) close(downHow, t);
+                } else {
+                    if (downAt >= 0 && downHow == "shot down") close(downHow, downAt);
+                    downBy = e.value(4).toString(); downHow = "shot down"; downAt = lastDeath = t;
+                    if (!takeoffs) close(downHow, t);
+                }
             }
-            if (!curKey.isEmpty()) close("film ended", film["length"].toDouble());
+            if (!curKey.isEmpty()) endFlight(film, -1);
         }
         // the pilot's name as he wrote it, not lower case
         for (QJsonObject &o : rows) for (const QString &p : pilots) if (o["pilot"].toString().compare(p, Qt::CaseInsensitive) == 0) o["pilot"] = p;
     }
+    if (!outcome.isEmpty()) rows.removeIf([&outcome](const QJsonObject &o) { return o["outcome"].toString() != outcome; });
+    if (minKills > 0) rows.removeIf([minKills](const QJsonObject &o) { return killsShown(o) < minKills; });
     std::sort(rows.begin(), rows.end(), [](const QJsonObject &x, const QJsonObject &y) {
         if (x["fileTime"].toString() != y["fileTime"].toString()) return x["fileTime"].toString() > y["fileTime"].toString();
         if (x["film"].toInteger() != y["film"].toInteger()) return x["film"].toInteger() < y["film"].toInteger();
@@ -842,9 +968,7 @@ QJsonArray Library::filmEvents(const QJsonObject &f, QString *error) const {
     else if (const QString p = f["path"].toString(); !p.isEmpty()) {
         where << "e.film_id = (SELECT film_id FROM files WHERE path = ? COLLATE NOCASE)"; binds << QDir::toNativeSeparators(p);
     } else { if (error) *error = "give a film (id) or its path"; return {}; }
-    QStringList kinds;
-    for (const QJsonValue &k : f["kinds"].toArray()) if (!k.toString().isEmpty()) { kinds << "?"; binds << k.toString(); }
-    if (!kinds.isEmpty()) where << "e.kind IN (" + kinds.join(",") + ")";
+    kindFilter(f, where, binds);
     // Only what the recorder's film shows of him: his kills, who shot him down, his landings, and the host telling him
     // he crashed, collided or bailed. The rest of the arena's kill messages are mostly far away and not in the film.
     QStringList who;
@@ -853,20 +977,20 @@ QJsonArray Library::filmEvents(const QJsonObject &f, QString *error) const {
     if (f["near"].toBool()) {
         QString names;
         for (const QString &n : who) { names += names.isEmpty() ? "?" : ",?"; }
-        QStringList near{"(e.kind = 'system' AND (e.text LIKE 'You have crashed%' OR e.text LIKE '%collided%' OR e.text LIKE 'You bailed%'))",
+        QStringList near{QString("(e.what IN ('crash', 'bail', 'collision', 'assist')%1)").arg(who.isEmpty() ? "" : " AND e.actor IS NULL"),
                          "(e.kind = 'kill' AND e.id IN (SELECT event_id FROM kill_near WHERE in_film = 1 AND (distance IS NULL OR distance <= ?)))"};
         binds << f["maxDistance"].toDouble(10000);
         if (!who.isEmpty()) {
-            near << "(e.kind IN ('kill', 'land', 'takeoff') AND (LOWER(e.actor) IN (" + names + ") OR LOWER(e.target) IN (" + names + ")))";
+            near << "((e.kind IN ('kill', 'land', 'takeoff', 'assist') OR e.what IS NOT NULL) AND (LOWER(e.actor) IN (" + names + ") OR LOWER(e.target) IN (" + names + ")))";
             for (int i = 0; i < 2; ++i) for (const QString &n : who) binds << n;
         }
         where << "(" + near.join(" OR ") + ")";
     } else if (f["mine"].toBool()) {
         QString names;
         for (const QString &n : who) { names += names.isEmpty() ? "?" : ",?"; }
-        QStringList mine{"(e.kind = 'system' AND (e.text LIKE 'You have crashed%' OR e.text LIKE '%collided%' OR e.text LIKE 'You bailed%'))"};
+        QStringList mine{QString("(e.what IN ('crash', 'bail', 'collision', 'assist')%1)").arg(who.isEmpty() ? "" : " AND e.actor IS NULL")};
         if (!who.isEmpty()) {
-            mine << "(e.kind IN ('kill', 'land', 'takeoff') AND (LOWER(e.actor) IN (" + names + ") OR LOWER(e.target) IN (" + names + ")))";
+            mine << "((e.kind IN ('kill', 'land', 'takeoff', 'assist') OR e.what IS NOT NULL) AND (LOWER(e.actor) IN (" + names + ") OR LOWER(e.target) IN (" + names + ")))";
             for (int i = 0; i < 2; ++i) for (const QString &n : who) binds << n;
         }
         where << "(" + mine.join(" OR ") + ")";
@@ -874,7 +998,7 @@ QJsonArray Library::filmEvents(const QJsonObject &f, QString *error) const {
     if (f.contains("fromT")) { where << "e.t >= ?"; binds << f["fromT"].toDouble(); }
     if (f.contains("toT")) { where << "e.t <= ?"; binds << f["toT"].toDouble(); }
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(QString("SELECT e.t, e.kind, e.actor, e.target, e.text, e.detail, e.number, (SELECT distance FROM kill_near WHERE event_id = e.id)"
+    q.prepare(QString("SELECT e.t, COALESCE(e.what, e.kind), e.actor, e.target, e.text, e.detail, e.number, (SELECT distance FROM kill_near WHERE event_id = e.id)"
                       " FROM events e WHERE %1 ORDER BY e.t, e.id LIMIT %2")
                   .arg(where.join(" AND ")).arg(qBound(1, f["limit"].toInt(2000), 20000)));
     for (const QVariant &b : binds) q.addBindValue(b);
@@ -1140,6 +1264,26 @@ void Library::clearFilmEvent(qint64 film) {
     db.commit();
 }
 
+QList<qint64> Library::filmsWithoutAssists() const {
+    QList<qint64> out;
+    QSqlQuery q("SELECT id FROM films m WHERE event_id > 0 AND NOT EXISTS (SELECT 1 FROM events WHERE film_id = m.id AND kind = 'assist')", QSqlDatabase::database(m_conn));
+    while (q.next()) out << q.value(0).toLongLong();
+    return out;
+}
+
+void Library::addEventAssists(qint64 film, const QVector<Imported> &events) {
+    QSqlDatabase db = QSqlDatabase::database(m_conn);
+    db.transaction();
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO events (film_id, t, kind, actor, target, text, detail, source) SELECT ?1, ?2, 'assist', ?3, ?4, ?5, ?6, 'event'"
+              " WHERE NOT EXISTS (SELECT 1 FROM events WHERE film_id = ?1 AND what = 'assist' AND LOWER(actor) = LOWER(?3) AND LOWER(target) = LOWER(?4) AND ABS(t - ?2) < 15)");
+    for (const Imported &e : events) if (e.kind == "assist") {
+        q.bindValue(0, film); q.bindValue(1, e.t); q.bindValue(2, e.actor); q.bindValue(3, e.target); q.bindValue(4, e.text); q.bindValue(5, e.detail);
+        q.exec();
+    }
+    db.commit();
+}
+
 QList<qint64> Library::filmsToMatch() const {
     QList<qint64> out;
     QSqlQuery q(QSqlDatabase::database(m_conn));
@@ -1183,6 +1327,11 @@ bool Library::setFilmEvent(qint64 film, qint64 eventId, const QString &recordedA
             // An event flown with the kill feed on: the film has this kill already, with its killer.
             find.prepare("SELECT 1 FROM events WHERE film_id = ? AND kind = 'kill' AND source IS NULL AND LOWER(actor) = LOWER(?)"
                          " AND LOWER(target) = LOWER(?) AND ABS(t - ?) < 15 LIMIT 1");
+            find.addBindValue(film); find.addBindValue(e.actor); find.addBindValue(e.target); find.addBindValue(e.t);
+            if (find.exec() && find.next()) continue;
+        }
+        if (e.kind == "assist") {   // the film has the recorder's own, where the arena shows them
+            find.prepare("SELECT 1 FROM events WHERE film_id = ? AND what = 'assist' AND LOWER(actor) = LOWER(?) AND LOWER(target) = LOWER(?) AND ABS(t - ?) < 15 LIMIT 1");
             find.addBindValue(film); find.addBindValue(e.actor); find.addBindValue(e.target); find.addBindValue(e.t);
             if (find.exec() && find.next()) continue;
         }

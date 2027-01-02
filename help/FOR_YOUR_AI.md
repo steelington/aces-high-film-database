@@ -51,7 +51,7 @@ its window opens the download page.
 gunner, ground), `victim`, `from`, `to`, `map`, `arena`, `limit`. See "Hard shots" below.
 
 **`search_events`**: single moments in every film: kills, landings, chat, host messages, bombs. `text` (all the words must
-appear), `pilot`, `mine`, `kinds` (kill, land, chat, system, drop), `from`, `to`, `map`, `arena`, `near_only` with
+appear), `pilot`, `mine`, `kinds` (kill, land, assist, crash, bail, collision, capture, chat, system, drop), `from`, `to`, `map`, `arena`, `near_only` with
 `max_distance_ft` (only kills close enough to be in the film), `limit`.
 
 **`list_films`**: whole films. `name` (words in the file name or folder), `recorder`, `map`, `arena`, `pilot` (someone in it),

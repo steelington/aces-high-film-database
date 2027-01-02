@@ -90,8 +90,8 @@ QJsonArray tools() {
         return QJsonObject{{"name", name}, {"description", description},
                            {"inputSchema", QJsonObject{{"type", "object"}, {"properties", props}, {"required", required}}}};
     };
-    QJsonObject kinds{{"type", "array"}, {"items", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"kill", "land", "chat", "system", "drop"}}}},
-                      {"description", "Only these kinds of event (default: all)"}};
+    QJsonObject kinds{{"type", "array"}, {"items", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"kill", "land", "assist", "crash", "bail", "collision", "capture", "chat", "system", "drop"}}}},
+                      {"description", "Only these kinds of event (default: all). assist, crash and bail: whoever recorded the film (a matched special event: everyone's assists). collision: detail is both, own (only the recorder's PC saw it: the film doesn't say who the other was) or other (only the other pilot's PC did). capture: a base taken, detail is the country. system: every host message, these included"}};
     return {
         tool("library_status", "The player's Aces High film library: how many films and kills are indexed, the film folders, the "
              "player's own pilot names (my_names), today's date, and whether indexing is running. The film viewer needs no looking after: play_film and start_indexing start it, and it is left alone the rest of the time. "
@@ -100,7 +100,7 @@ QJsonArray tools() {
              "(\"landed 3 victories in a Hurricane Mk II\"): it names the aircraft and the victories, and lists that pilot's kills "
              "before it in the film (counted from his previous landing or death, so a long recording with several sorties in "
              "different aircraft is split into each). The player's own sorties that ended in being shot down (or with the "
-             "film) are listed too, outcome \"shot down\" or \"film ended\"; their aircraft comes from the film's roster, and is "
+             "film) are listed too, outcome \"shot down\", \"crashed\", \"bailed\", \"film ended\" or \"didn't land\" (crashed, nobody credited); their aircraft comes from the film's roster, and is "
              "unknown only where the roster doesn't cover that moment. Defaults to the player's own names. Each result has the film's path and start "
              "(seconds into the film, just before the first kill): pass both to play_film. Newest films first. ") + DatesNote,
              QJsonObject{{"aircraft", prop("string", "Part of the aircraft name, any case: hurricane, 109, spit, P-51, Ki-84 ...")},
@@ -145,7 +145,7 @@ QJsonArray tools() {
                          {"limit", prop("integer", "Most results (default 10)")}}),
         tool("film_timeline", "One film's events in order (what happened, and when, in seconds into the film), to check a sortie "
              "or pick the moment to play. view mine (default): only what the recorder's film shows of him: his kills, who shot him "
-             "down, his landings, and crash / collision / bail messages (by the player's names). view near: also every kill "
+             "down, his landings, assists, crashes, collisions and bailouts (by the player's names). view near: also every kill "
              "that was in the film within max_distance_ft of him, with the distance (needs the film's deep pass: deep is false "
              "until it has had one; run deep_pass for it). view arena: every kill message of the arena, most of them far away "
              "and not in the film.",
@@ -281,6 +281,7 @@ QJsonObject runTool(const QString &name, const QJsonObject &a, QString *error) {
             if (s.contains("victories")) o["victories"] = s["victories"];
             if (s.contains("killsKnown")) o["kills_unknown"] = "a special event film, or possibly one, not matched to its event: identify_event_film";
             if (s.contains("damage")) o["damage"] = s["damage"];
+            if (s.contains("assists")) o["assists"] = s["assists"];
             if (!s["squad"].toString().isEmpty()) o["squad"] = s["squad"];
             out.append(o);
         }

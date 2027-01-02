@@ -49,7 +49,8 @@ Item {
         function film(name, date, map, h, m, planes, kills, deaths, more) {
             const length = h * 3600 + m * 60, foes = ["Falcon7", "Rookie", "Tailgunr", "MadMax", "Skipper"]
             const f = {film: 1, path: dir + name, date: date, dateIs: "recorded", map: map, length: length, recorder: "Redbaron", aircraft: planes, cut: false, version: "3.08", facts: true, deep: true, pilots: 45, kills: 600,
-                       mySorties: 6, myKills: kills.length, myBest: 3, marks: {kills: kills.map((x, i) => ({t: x * length, who: foes[i % 5]})), deaths: deaths.map((x, i) => ({t: x * length, who: foes[(i + 2) % 5]}))}}
+                       mySorties: 6, myKills: kills.length, myBest: 3, marks: {kills: kills.map((x, i) => ({t: x * length, who: foes[i % 5]})), deaths: deaths.map((x, i) => ({t: x * length, who: foes[(i + 2) % 5]})),
+                               assists: [0.22, 0.47, 0.83].map((x, i) => ({t: x * length, who: foes[(i + 1) % 5]})), crashes: [{t: 0.66 * length, who: "crash"}], collisions: [{t: 0.655 * length, who: foes[3]}]}}
             return Object.assign(f, more || {})
         }
         readonly property var busy: film("squad night.ahf", "2026-11-20 20:05", "fjordma", 3, 12, "Hurricane Mk II, Spitfire Mk V", [.06, .09, .1, .1, .3, .33, .52, .7, .71, .71, .72, .9], [.12, .35, .56, .74, .95])

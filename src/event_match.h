@@ -40,5 +40,5 @@ MatchScore matchFrame(const QVector<Anchor> &anchors, const Frame &frame);
 
 struct Imported { double t = 0; QString kind, actor, target, text, detail, aircraft; };   // aircraft: a landing's (from his takeoff)
 // The frame's log on the film's clock (film time = secs - offset), within the film: kills (killer, victim, the victim's
-// aircraft in detail), takeoffs (aircraft in text) and landings, ditchings and bails (the log's own words in text).
+// aircraft in detail), takeoffs (aircraft in text), assists (who he helped in detail) and landings, ditchings and bails (the log's own words in text).
 QVector<Imported> frameEvents(const Frame &frame, double offset, double filmLength);

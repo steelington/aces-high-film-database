@@ -186,12 +186,19 @@ Item {
             root.core.replies = Object.assign({}, root.core.replies, {films: {films: [marked]}, filmEvents: {events: [], deep: true, film: marked}})
             press("Help"); compare(root.core.helped, 1); press("Films"); verify(shows("several close together"), "the legend"); verify(shows("Kills and deaths")); verify(!shows("Version"))
             const small = every(win.contentItem, []).filter(k => k.nearest !== undefined)[0]; verify(small); compare(small.all.length, 3, "two kills close together are one tick")
-            compare(small.all.filter(k => k.up && k.n === 2).length, 1, "a taller one"); verify(!small.faint)
+            compare(small.all.filter(k => k.up > 0 && k.n === 2).length, 1, "a taller one"); verify(!small.faint)
             press("What happened")
-            const big = every(win.contentItem, []).filter(k => k.objectName === "strip")[0]; verify(big); compare(big.all.filter(k => !k.up).length, 1)
+            const big = every(win.contentItem, []).filter(k => k.objectName === "strip")[0]; verify(big); compare(big.all.filter(k => k.up < 0).length, 1)
             mouseClick(big, big.at(1000) + 3, 10); compare(root.core.last("play").params, {path: film.path, t: 1000}, "a click near a tick plays it")
             const n = root.core.calls.length; mouseClick(big, big.at(3000), 10); compare(root.core.calls.length, n, "a click on an empty stretch does nothing")
             press("Who was in it"); verify(shows("Back to results"))
+            const more = Object.assign({}, film, {marks: {assists: [{t: 2000, who: "D"}], crashes: [{t: 3000, who: "crash"}, {t: 4000, who: "bail"}], collisions: [{t: 6000, who: "E"}, {t: 7000, who: ""}]}})
+            open(); root.core.replies = Object.assign({}, root.core.replies, {films: {films: [more]}, filmEvents: {deep: true, film: more, events: [{t: 6000, kind: "collision", actor: "Steely", target: "E", detail: "both"},
+                {t: 6500, kind: "collision", actor: "E", target: "Steely", detail: "other"}, {t: 7000, kind: "collision", actor: "Steely", detail: "own", text: "You have collided."}, {t: 2000, kind: "assist", actor: "Steely", target: "D"}, {t: 4000, kind: "bail", actor: "Steely"}]}})
+            press("Films"); press("What happened"); const wide = every(win.contentItem, []).filter(k => k.objectName === "strip")[0]
+            verify(wide && wide.visible, "a strip without a kill or a death"); compare(wide.all.filter(k => k.up > 0).length, 1); compare(wide.all.filter(k => k.up < 0).length, 2); compare(wide.all.filter(k => k.up === 0).length, 2)
+            compare(wide.nearest(wide.at(6000)).say, "you collided with E"); compare(wide.nearest(wide.at(7000)).say, "you collided"); compare(wide.nearest(wide.at(4000)).say, "you bailed out")
+            for (const t of ["a collision", "your assist", "you crashed or bailed", "Steely collided with E", "E collided with Steely (on E's PC only)", "Steely collided (the film doesn't say with whom)", "Steely helped shoot down D", "Steely bailed out"]) verify(shows(t), t)
             open(); const ev = Object.assign({}, marked, {eventFilm: true, killersHidden: true, marks: {kills: [], deaths: [{t: 1000, who: "-"}]}})
             root.core.replies = Object.assign({}, root.core.replies, {films: {films: [ev]}}); press("Films"); verify(every(win.contentItem, []).filter(k => k.nearest !== undefined)[0].faint, "faint where his kills aren't known")
         }

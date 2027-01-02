@@ -152,6 +152,11 @@ ApplicationWindow {
         if (r.kind === "takeoff") return r.actor + " took off in a " + r.text
         if (r.kind === "chat") return "[" + r.detail + "] " + r.actor + ": " + r.text
         if (r.kind === "drop") return "dropped " + r.detail + " (" + r.text + ")"
+        if (r.kind === "assist" && r.actor) return r.actor + " helped " + (r.detail ? r.detail + " " : "") + "shoot down " + r.target
+        if (r.kind === "crash" && r.actor) return r.actor + " crashed"
+        if (r.kind === "bail" && r.actor) return r.actor + " bailed out"
+        if (r.kind === "collision" && r.actor)   // each PC judges for itself
+            return r.detail === "own" ? r.actor + " collided (the film doesn't say with whom)" : r.target ? r.actor + " collided with " + r.target + (r.detail === "other" ? " (on " + r.actor + "'s PC only)" : "") : r.text
         return r.text
     }
     function minutes(s) { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min" }
@@ -164,6 +169,7 @@ ApplicationWindow {
                   : r.outcome === "film ended" ? "still flying when the film ended" : r.outcome
         return [(mine ? "" : r.pilot + ", ") + (r.aircraft || "aircraft not known"),
                 r.killsKnown === false ? "kills not known" : n ? n + (n === 1 ? " kill" : " kills") + (names.length ? " (" + names.map(v => v.name + (v.n > 1 ? " x" + v.n : "")).join(", ") + ")" : "") : "",
+                r.assists ? r.assists + (r.assists === 1 ? " assist" : " assists") : "",
                 how + (r.damage ? " with " + count(r.damage) + " bombing damage" : "")].filter(x => x).join("  -  ")
     }
     readonly property int filmButtons: 300
@@ -261,7 +267,7 @@ ApplicationWindow {
     function nothingFound() {
         if (page === "sorties" && !pilot.text.trim() && !myNames.length || page === "moments" && moment.mine && !pilot.text.trim() && !myNames.length)
             return "AHDB doesn't know your pilot name yet.\nPress My films and names and fill it in, or type a pilot's name above."
-        if (mode === "timeline" && filmView === "mine") return myNames.length ? "No kills, deaths or landings of yours in this film (" + myNames.join(", ") + ")." : "AHDB doesn't know your pilot name yet. Press My films and names and fill it in."
+        if (mode === "timeline" && filmView === "mine") return myNames.length ? "Nothing of yours in this film: no kills, deaths, landings, assists, crashes or collisions (" + myNames.join(", ") + ")." : "AHDB doesn't know your pilot name yet. Press My films and names and fill it in."
         if (mode === "timeline") return "Nothing here."
         if (mode === "roster") return "The film viewer hasn't been asked who was in this film yet: press Add new films."
         if (page === "moments" && moment.shots && !(counts.shots > 0)) return "How hard your shots were hasn't been measured yet.\nPress Add new films: it takes a few seconds for each of your kills."
@@ -499,7 +505,8 @@ ApplicationWindow {
                     Field { label: "Show"; visible: page === "moments"
                         ComboBox { id: show; width: 250; textRole: "label"; onActivated: search()
                             model: [{label: "My kills and deaths", kinds: ["kill"], mine: true}, {label: "My hardest shots", kinds: ["kill"], mine: true, shots: true}, {label: "My landings", kinds: ["land"], mine: true},
-                                    {label: "Kills near me", kinds: ["kill"], near: true}, {label: "Everyone's kills", kinds: ["kill"]}, {label: "Everyone's landings", kinds: ["land"]},
+                                    {label: "My assists", kinds: ["assist"], mine: true}, {label: "My crashes and bailouts", kinds: ["crash", "bail"], mine: true}, {label: "My collisions", kinds: ["collision"], mine: true},
+                                    {label: "Kills near me", kinds: ["kill"], near: true}, {label: "Everyone's kills", kinds: ["kill"]}, {label: "Everyone's landings", kinds: ["land"]}, {label: "Bases captured", kinds: ["capture"]},
                                     {label: "Chat", kinds: ["chat"]}, {label: "Host messages", kinds: ["system"]}, {label: "Bombs and rockets", kinds: ["drop"]}, {label: "Everything", kinds: []}] } }
                     Field { label: "Aircraft"; visible: page !== "moments"
                         TextField { id: aircraft; width: 160; placeholderText: "hurricane, 109, spit"; onAccepted: search()
@@ -542,9 +549,10 @@ ApplicationWindow {
                 RowLayout {
                     id: whole
                     readonly property var marks: film.marks || {}
-                    visible: oneFilm && ((marks.kills || []).length + (marks.deaths || []).length) > 0; Layout.fillWidth: true; spacing: 10
+                    visible: oneFilm && ["kills", "deaths", "assists", "crashes", "collisions"].some(k => (marks[k] || []).length > 0); Layout.fillWidth: true; spacing: 10
                     Small { text: "0:00" }
                     Strip { objectName: "strip"; Layout.fillWidth: true; Layout.preferredHeight: 44; length: film.length || 0; kills: whole.marks.kills || []; deaths: whole.marks.deaths || []
+                            assists: whole.marks.assists || []; crashes: whole.marks.crashes || []; collisions: whole.marks.collisions || []
                             faint: killsHidden(film); clicks: true; onPlay: t => win.play(timelineOf, t) }
                     Small { text: clock(film.length || 0) }
                 }

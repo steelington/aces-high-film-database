@@ -6,6 +6,18 @@
 #include <algorithm>
 #include <cmath>
 
+// The site's logs come in two vocabularies. Events from the old site have an action made from the sentence ("sortie_start",
+// "kill", "death"); events uploaded since have the game's own event name ("Start Flight"), and how a flight ended in data1.
+// The sentences are the same in both. Everything here uses the first; the site itself pairs them this way too.
+static QString actionOf(const QJsonObject &line) {
+    static const QHash<QString, QString> events{{"Start Flight", "sortie_start"}, {"Kill Awarded", "kill"}, {"Man. Kill Awarded", "kill"},
+                                                {"Assist Awarded", "assist"}, {"Object Destroyed", "ground_kill"}};
+    static const QHash<QString, QString> endings{{"LandedOnRunway", "landed"}, {"Landed", "landed"}, {"Killed", "death"}, {"Exploded", "death"},
+                                                 {"Crashed", "death"}, {"Captured", "death"}, {"Bailed", "bailed"}, {"Ditched", "ditched"}};
+    const QString action = line["action"].toString();
+    return action == "End Flight" ? endings.value(line["data1"].toString(), action) : events.value(action, action);
+}
+
 Frame parseFrame(const QJsonObject &r) {
     Frame f;
     const QJsonObject ev = r["event"].toObject();
@@ -21,7 +33,7 @@ Frame parseFrame(const QJsonObject &r) {
         if (!t.isValid()) continue;
         double secs = t.msecsSinceStartOfDay() / 1000.0;
         if (secs < f.startSecs - 4 * 3600) secs += 86400;   // after midnight
-        f.lines << FrameLine{v["pilot"].toString(), v["action"].toString(), v["text"].toString(), secs};
+        f.lines << FrameLine{v["pilot"].toString(), actionOf(v.toObject()), v["text"].toString(), secs};
     }
     f.ok = f.date.isValid() && !f.lines.isEmpty();
     return f;
@@ -56,7 +68,7 @@ MatchScore matchFrame(const QVector<Anchor> &anchors, const Frame &frame) {
 QVector<Imported> frameEvents(const Frame &frame, double offset, double length) {
     static const QRegularExpression shot(R"(^Shot down an? (.+) flown by (.+)\.$)"), awarded(R"(^Awarded kill as (.+) crashes in an? (.+)\.$)"),
         downBy(R"(^Was shot down by\s+(.+?)\s*(?:\((?:exploded|crashed)\))?\s*(?:and captured)?\.?$)"),
-        departed(R"(^Departed from Field #\d+ in an? (.+)$)");
+        helps(R"(^Helps (.+) shoot down (.+)\.$)"), departed(R"(^Departed from Field #\d+ in an? (.+)$)");
     QVector<Imported> out;
     auto inFilm = [&](double secs, double *t) { *t = secs - offset; return *t >= -5 && *t <= length + 5; };
     QVector<Imported> deaths;
@@ -72,6 +84,8 @@ QVector<Imported> frameEvents(const Frame &frame, double offset, double length) 
             QRegularExpressionMatch m = shot.match(l.text);
             if (m.hasMatch()) out << Imported{t, "kill", l.pilot, m.captured(2), l.text, m.captured(1)};
             else if ((m = awarded.match(l.text)).hasMatch()) out << Imported{t, "kill", l.pilot, m.captured(1), l.text, m.captured(2)};
+        } else if (l.action == "assist") {
+            if (const QRegularExpressionMatch m = helps.match(l.text); m.hasMatch()) out << Imported{t, "assist", l.pilot, m.captured(2), l.text, m.captured(1)};
         } else if (l.action == "death") {
             const QRegularExpressionMatch m = downBy.match(l.text);
             if (m.hasMatch() && !m.captured(1).trimmed().isEmpty()) deaths << Imported{t, "kill", m.captured(1).trimmed(), l.pilot, l.text, {}};
